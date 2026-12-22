@@ -30,19 +30,14 @@ jobs:
           name: snap_${{ inputs.version }}_${{ matrix.arch }}
           path: snap/${{ inputs.version }}/
 
-      - name: Install spread + skopeo
+      - name: Install spread
         run: |
-          sudo apt-get update
-          sudo apt-get install -y skopeo
-          go install github.com/canonical/spread/cmd/spread@latest
-          echo "$HOME/go/bin" >> $GITHUB_PATH
-
-      - name: Build sshd test image (${{ matrix.arch }} only)
-        run: |
-          cd snap/${{ inputs.version }}
-          make build-test-image PLATFORMS=${{ matrix.arch }}
+          bin=spread-linux-${{ matrix.arch }}
+          base=https://github.com/lczyk/spread-bread/releases/latest/download
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$bin"
+          curl -fsSL "$base/$bin.sha256" | sha256sum -c -
+          sudo install -m 0755 "$bin" /usr/local/bin/spread
 
       - name: Run spread tests (${{ matrix.arch }})
-        run: |
-          cd snap/${{ inputs.version }}
-          spread craft-adhoc:ubuntu-26.04-${{ matrix.arch }}
+        run: spread docker:ubuntu-26.04-${{ matrix.arch }}

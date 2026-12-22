@@ -12,6 +12,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
@@ -29,12 +30,8 @@ jobs:
           path: snap/${{ inputs.version }}
           verbosity: brief
 
-      - name: Rename artifact per arch
-        working-directory: snap/${{ inputs.version }}
-        run: mv snap_*.rock snap_${{ inputs.version }}.rock
-
       - name: Save rock as artifact
         uses: actions/upload-artifact@v6
         with:
           name: snap_${{ inputs.version }}_${{ matrix.arch }}
-          path: snap/${{ inputs.version }}/snap_${{ inputs.version }}.rock
+          path: snap/${{ inputs.version }}/snap_${{ inputs.version }}_${{ matrix.arch }}.rock

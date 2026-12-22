@@ -78,32 +78,31 @@ podman: the same caps and devices. kubernetes: `capabilities.add`, a fuse device
 - `snap remove` takes a snapshot with `tar` and `gzip`; they are in the image for that reason only.
 - the snapd snap and the base snaps are downloaded from the store on first use, so the container needs network for anything snap.
 
-## testing
+## developing
 
 ```
-make build              # rockcraft pack (linux only)
+make build              # rockcraft pack (needs linux and rockcraft)
 make load run           # skopeo into docker, run with the full contract
 make shell              # bash inside the nested systemd
-make test               # spread, native arch (needs docker + skopeo + spread)
+make test               # needs docker, spread and ssh-keyscan, using the rock from make build
 ```
 
-spread uses the adhoc backend from `hack/`: an sshd container sharing the host's docker socket, so tests `docker run` the rock on the host daemon. tests: `test_boot`, `test_stop`, `test_snap` (fuse), `test_loop_route`, `test_snap_service` (mosquitto), `test_tiers`.
+tests are [spread](https://github.com/canonical/spread) tasks under `tests/spread/`. spread runs them in a privileged [spread-bread](https://github.com/lczyk/spread-bread) `bread-docker` container with the host's docker socket mounted, so every rock they start is a sibling container on the host. the backend is inline in `spread.yaml`. tests: `test_boot`, `test_stop`, `test_snap` (fuse), `test_loop_route`, `test_snap_service` (mosquitto), `test_tiers`.
 
 ## layout
 
-one rockcraft part per component; each part's own files live under `files/<part>/`, laid out as in the image, next to its slices and the postinst work it redoes. both parts have the chisel-releases branch as their source and run `chisel cut` themselves (rockcraft's own `stage-packages` can only cut from the upstream release), then copy `files/<part>/` in. the `snapd` part first copies `slices/*.yaml` into the checkout, so the snapd slices resolve against the branch's other slices.
+the `chisel` part makes one cut of every slice in the image. its source is a chisel-releases branch, which rockcraft's own `stage-packages` cannot cut from, and `slices/*.yaml` is copied over the checkout first. the build fails as soon as a local slice file is identical to the one in chisel-releases, so we know to remove it. the `systemd` and `snapd` parts then add each component's own files from `files/<part>/`, laid out as in the image, and the postinst work they redo.
 
 ```
+makefile
+spread.yaml         the backend and the suite
+tests/spread/       lib/common.sh + general/test_*
 snap/2.76-26.04/
   rockcraft.yaml
   files/systemd/    usr/local/bin/{nested-systemd,nsx,systemd-ready}, journald drop-in
   files/snapd/      usr/local/bin/snap, snapd.service drop-in, snap mount drop-in,
                     usr/lib/snap-rock/boot.d/20-snapd (setcap, apparmor, fuse-or-loop)
   slices/           snapd.yaml, fuse3.yaml, libfuse3-4.yaml: chisel slices not upstream yet
-  hack/             spread adhoc backend (sshd image + allocate/discard)
-  tests/spread/     lib/common.sh + general/test_*
-  makefile
-  spread.yaml
 ```
 
 `nested-systemd` runs every executable in `/usr/lib/snap-rock/boot.d/` before it unshares, so a part can prepare the container for its own component without the systemd part knowing about it.
