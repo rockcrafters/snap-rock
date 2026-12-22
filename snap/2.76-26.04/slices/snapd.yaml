@@ -1,0 +1,110 @@
+package: snapd
+
+essential:
+  snapd_copyright:
+
+slices:
+  # snap and snapctl. snap is the daemon's own binary under another name,
+  # so the two share a slice.
+  bins:
+    hint: snap and snapctl command line tools
+    essential:
+      libc6_libs:
+    contents:
+      /usr/bin/snap:  # Symlink to ../lib/snapd/snapd
+      /usr/bin/snapctl:  # Symlink to ../lib/snapd/snapctl
+      /usr/lib/snapd/info:
+      /usr/lib/snapd/snapctl:
+      /usr/lib/snapd/snapd:
+
+  # What `snap run` executes: the launcher and its helpers, and the
+  # directories it bind-mounts into every snap. snap-confine needs the file
+  # capabilities listed in snap-confine.caps, which the package's postinst
+  # applies; chisel cannot set extended attributes, so a consumer applies them
+  # itself with `setcap - /usr/lib/snapd/snap-confine < snap-confine.caps`.
+  confine:
+    hint: snap-confine and the snap launch helpers
+    essential:
+      libc6_libs:
+      libudev1_libs:
+    contents:
+      /etc/apparmor.d/usr.lib.snapd.snap-confine.real:
+      /usr/lib/snapd/snap-confine:
+      /usr/lib/snapd/snap-confine.caps:
+      /usr/lib/snapd/snap-device-helper:
+      /usr/lib/snapd/snap-discard-ns:
+      /usr/lib/snapd/snap-exec:
+      /usr/lib/snapd/snap-seccomp:
+      /usr/lib/snapd/snap-update-ns:
+      /usr/lib/udev/snappy-app-dev:  # Symlink to ../snapd/snap-device-helper
+      /var/lib/snapd/hostfs/: {make: true, mode: 0755}
+      /var/lib/snapd/lib/gl/: {make: true, mode: 0755}
+      /var/lib/snapd/lib/gl32/: {make: true, mode: 0755}
+      /var/lib/snapd/lib/glvnd/: {make: true, mode: 0755}
+      /var/lib/snapd/lib/vulkan/: {make: true, mode: 0755}
+      /var/lib/snapd/void/: {make: true, mode: 0111}
+
+  # The daemon with its units and state directories. The units are shipped
+  # disabled, as the package does; enabling snapd.socket, snapd.service,
+  # snapd.seeded.service and snapd.apparmor.service is the consumer's job.
+  # The daemon reads snap files with unsquashfs, loads profiles with
+  # apparmor_parser where the kernel has apparmor, snapshots snap data with
+  # tar and talks to the store over https.
+  daemon:
+    hint: snapd and its systemd units
+    essential:
+      apparmor_bins:
+      ca-certificates_data:
+      libc6_libs:
+      snapd_bins:
+      snapd_confine:
+      squashfs-tools_bins:
+      tar_bins:
+    contents:
+      /snap/: {make: true, mode: 0755}
+      /usr/lib/snapd/snap-failure:
+      /usr/lib/snapd/snapd-apparmor:
+      /usr/lib/systemd/system-environment-generators/snapd-env-generator:
+      /usr/lib/systemd/system-generators/snapd-generator:
+      /usr/lib/systemd/system/snapd.apparmor.service:
+      /usr/lib/systemd/system/snapd.autoimport.service:
+      /usr/lib/systemd/system/snapd.core-fixup.service:
+      /usr/lib/systemd/system/snapd.failure.service:
+      /usr/lib/systemd/system/snapd.gpio-chardev-setup.target:
+      /usr/lib/systemd/system/snapd.mounts-pre.target:
+      /usr/lib/systemd/system/snapd.mounts.target:
+      /usr/lib/systemd/system/snapd.recovery-chooser-trigger.service:
+      /usr/lib/systemd/system/snapd.seeded.service:
+      /usr/lib/systemd/system/snapd.service:
+      /usr/lib/systemd/system/snapd.snap-repair.service:
+      /usr/lib/systemd/system/snapd.snap-repair.timer:
+      /usr/lib/systemd/system/snapd.socket:
+      /usr/lib/systemd/system/snapd.system-shutdown.service:
+      /usr/lib/tmpfiles.d/snapd.conf:
+      /usr/share/dbus-1/system.d/snapd.system-services.conf:
+      /var/cache/snapd/: {make: true, mode: 0755}
+      /var/lib/snapd/: {make: true, mode: 0755}
+      /var/lib/snapd/apparmor/profiles/: {make: true, mode: 0755}
+      /var/lib/snapd/apparmor/snap-confine/: {make: true, mode: 0755}
+      /var/lib/snapd/environment/: {make: true, mode: 0755}
+      /var/lib/snapd/snaps/: {make: true, mode: 0755}
+      /var/snap/: {make: true, mode: 0755}
+
+  # squashfuse, built into snapd under this name. snapd mounts snaps with it
+  # instead of kernel squashfs when it finds itself in a container with
+  # /dev/fuse; mount(8) hands the fuse.snapfuse mount to fuse3's mount.fuse.
+  fuse:
+    hint: Mount snaps with fuse in containers
+    essential:
+      fuse3_bins:
+      libc6_libs:
+      libfuse3-4_libs:
+      liblzma5_libs:
+      liblzo2-2_libs:
+      zlib1g_libs:
+    contents:
+      /usr/bin/snapfuse:
+
+  copyright:
+    contents:
+      /usr/share/doc/snapd/copyright:

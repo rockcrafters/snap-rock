@@ -1,0 +1,2 @@
+summary: docker stop shuts the nested systemd down cleanly and quickly
+execute: bash -ex test_stop.sh

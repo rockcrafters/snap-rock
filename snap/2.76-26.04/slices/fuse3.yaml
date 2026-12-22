@@ -1,0 +1,28 @@
+package: fuse3
+
+essential:
+  fuse3_copyright:
+
+slices:
+  # fusermount3 is setuid root in the package so that unprivileged users can
+  # mount; a consumer that extracts without the bit and needs it sets it.
+  bins:
+    hint: Mount and unmount fuse file systems
+    essential:
+      fuse3_config:
+      libc6_libs:
+      libfuse3-4_libs:
+    contents:
+      /usr/bin/fusermount:  # Symlink to fusermount3
+      /usr/bin/fusermount3:
+      /usr/sbin/mount.fuse:  # Symlink to mount.fuse3
+      /usr/sbin/mount.fuse3:
+
+  config:
+    hint: Default fuse configuration
+    contents:
+      /etc/fuse.conf:
+
+  copyright:
+    contents:
+      /usr/share/doc/fuse3/copyright:

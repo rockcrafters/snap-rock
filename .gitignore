@@ -1,0 +1,8 @@
+# rock build artefacts
+build/
+*.rock
+*.oci
+
+# spread scratch
+spread.env
+tests/spread/tmp/

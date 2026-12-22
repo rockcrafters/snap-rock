@@ -1,0 +1,2 @@
+summary: stock snapd installs, runs and removes a snap through snap-confine (fuse path)
+execute: bash -ex test_snap.sh

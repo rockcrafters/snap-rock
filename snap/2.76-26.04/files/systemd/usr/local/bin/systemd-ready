@@ -1,0 +1,9 @@
+#!/bin/sh
+# pebble ready check: the nested systemd finished booting (degraded counts --
+# a masked or condition-skipped unit must not fail the container).
+state=$(/usr/local/bin/nsx systemctl is-system-running 2>/dev/null)
+case "$state" in
+    running|degraded) exit 0 ;;
+esac
+echo "systemd: ${state:-not up}" >&2
+exit 1

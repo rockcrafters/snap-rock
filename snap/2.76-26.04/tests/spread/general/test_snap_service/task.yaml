@@ -1,0 +1,2 @@
+summary: a snap that ships a daemon runs as a systemd service inside the rock
+execute: bash -ex test_snap_service.sh

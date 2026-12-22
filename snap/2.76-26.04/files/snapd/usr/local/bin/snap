@@ -1,0 +1,3 @@
+#!/bin/sh
+# `snap` for the outside of the nested namespace (docker exec, pebble exec).
+exec /usr/local/bin/nsx /usr/bin/snap "$@"

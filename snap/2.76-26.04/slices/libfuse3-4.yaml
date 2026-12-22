@@ -1,0 +1,16 @@
+package: libfuse3-4
+
+essential:
+  libfuse3-4_copyright:
+
+slices:
+  libs:
+    hint: fuse 3 shared library
+    essential:
+      libc6_libs:
+    contents:
+      /usr/lib/*-linux-*/libfuse3.so.*:
+
+  copyright:
+    contents:
+      /usr/share/doc/libfuse3-4/copyright:

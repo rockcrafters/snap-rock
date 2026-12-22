@@ -1,0 +1,20 @@
+#!/bin/sh
+# nsx -- namespace exec: run a command inside the nested systemd's pid and
+# mount namespaces. no-op when already inside (systemd is pid 1 there).
+case "${1:-}" in
+    ""|-h|--help)
+        echo "usage: nsx <command> [args...]" >&2
+        echo "runs <command> inside the nested systemd's namespaces; e.g. nsx systemctl status, nsx bash" >&2
+        [ "${1:-}" = "" ] && exit 64 || exit 0 ;;
+esac
+
+if [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ]; then
+    exec "$@"
+fi
+
+pid=$(cat /run/nested-systemd.pid 2>/dev/null)
+if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
+    echo "nsx: nested systemd is not running" >&2
+    exit 1
+fi
+exec nsenter -t "$pid" -p -m -- "$@"
