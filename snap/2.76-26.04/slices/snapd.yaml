@@ -49,12 +49,13 @@ slices:
   # snapd.seeded.service and snapd.apparmor.service is the consumer's job.
   # The daemon reads snap files with unsquashfs, loads profiles with
   # apparmor_parser where the kernel has apparmor, snapshots snap data with
-  # tar and talks to the store over https.
+  # tar and gzip and talks to the store over https.
   daemon:
     hint: snapd and its systemd units
     essential:
       apparmor_bins:
       ca-certificates_data:
+      gzip_bins:
       libc6_libs:
       snapd_bins:
       snapd_confine:
