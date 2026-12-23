@@ -20,3 +20,6 @@ wait_ready "$name"
 assert_no_failed_units "$name"
 docker exec "$name" mount | grep '/snap/hello-world/' | grep -q ' type squashfs '
 docker exec "$name" snap run hello-world | grep -q 'Hello World!'
+
+docker exec "$name" snap remove hello-world
+docker exec "$name" test ! -e /snap/hello-world

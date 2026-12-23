@@ -66,12 +66,12 @@ pebble (pid 1)
 
 - the check passes once snapd is seeded, since `snapd.seeded.service` is part of the boot.
 - stopping the container stops the services of snaps cleanly. they get up to 30s, but only if docker waits as long, hence the `-t 30`.
-- the container exits when systemd does, with 10 if it failed. a systemd which hangs only fails the check.
+- the container exits when systemd does, with 10 or 1 if it failed. a systemd which hangs only fails the check.
 - `docker exec <c> pebble logs journal` has the journal. `docker logs` only has pebble's own lines, unless the container is started with `--verbose` after the image name.
 
 what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snapd):
 
-- `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snapd/usr/lib/snap-rock/setup) before anything of snapd starts. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
+- `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snapd/usr/lib/snap-rock/setup) before anything of snapd starts, and nothing does if it fails. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
 - `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the snapd from the store, which gets installed but isn't used.
 - `mount.fuse.snapfuse` adds `nosuid` to the mounts of snaps. without it nothing on them can be executed on some kernels, e.g. the one of docker desktop.
 
@@ -85,7 +85,8 @@ what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snap
 
 ## troubleshooting
 
-- **the container exits right away with 10** systemd has nowhere to print early errors without a tty, so run it with `-t -e SYSTEMD_LOG_TARGET=console`. a missing flag from the first table is the usual reason, or docker's own apparmor profile, which doesn't allow mounting.
+- **the container exits right away** systemd has nowhere to print early errors without a tty, so run it with `-t -e SYSTEMD_LOG_TARGET=console`. a missing flag from the first table is the usual reason, or docker's own apparmor profile, which doesn't allow mounting.
+- **the container never gets ready, and `snap wait` hangs** see what `docker exec <c> journalctl -u snap-rock` says. most likely it lacks something for the loop devices.
 - **snaps install but don't run** see what `docker exec <c> journalctl -u snap-rock` says about apparmor, and check the flags for running snaps.
 - **_"Too many open files"_ in there** each container takes about 8 inotify instances, and ubuntu allows 128 per user. raise `fs.inotify.max_user_instances` on the host.
 - **_"Supervising process ... which is not our child"_ in the journal** harmless. systemd compares the parent pid with the 1 it was told it has.
