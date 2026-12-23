@@ -2,7 +2,7 @@ name: snap
 title: snap rock
 summary: stock snapd on ubuntu 26.04 in a pebble rock, with a real systemd underneath
 description: |
-  bare-base rock that runs the stock ubuntu snapd (2.76) inside a container
+  bare-base rock that runs the stock ubuntu snapd (2.78) inside a container
   whose pid 1 is pebble, on top of a real systemd (259, from the ubuntu 26.04
   chisel slices).
 
@@ -16,7 +16,7 @@ description: |
   intended for test hosts and ci that need to `snap install` things (and for
   anything else that wants systemd-managed services in a pebble rock). not a
   general application base. see the readme for the container flags it needs.
-version: '2.76-26.04'
+version: '2.78-26.04'
 
 base: bare
 build-base: ubuntu@26.04

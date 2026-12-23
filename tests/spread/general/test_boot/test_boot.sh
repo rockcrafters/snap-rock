@@ -26,7 +26,11 @@ docker exec "$name" nsx dbus-send --system --print-reply --dest=org.freedesktop.
 
 # snapd answers and seeds itself (classic fallback model, no seed dir)
 wait_seeded "$name" 60 2
-docker exec "$name" snap version | grep -E '^snapd +2\.'
+
+# chisel cuts the newest snapd in the archive, whatever the rock is called
+snapd_version=$(docker exec "$name" snap version | awk '$1 == "snapd" { print $2 }')
+[[ "$snapd_version" =~ ^"${ROCK_VERSION%-*}"([.+~]|$) ]]
+
 docker exec "$name" snap wait system seed.loaded
 
 # the wrapper's re-exec guard is in place for the daemon

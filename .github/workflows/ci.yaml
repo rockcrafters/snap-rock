@@ -16,10 +16,10 @@ jobs:
   build:
     uses: ./.github/workflows/build.yaml
     with:
-      version: '2.76-26.04'
+      version: '2.78-26.04'
 
   test:
     needs: build
     uses: ./.github/workflows/test.yaml
     with:
-      version: '2.76-26.04'
+      version: '2.78-26.04'

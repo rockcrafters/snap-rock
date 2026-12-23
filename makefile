@@ -6,7 +6,7 @@
 help:  ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^##@/ {printf "\n\033[1m%s\033[0m\n", substr($$0, 5)} /^[a-zA-Z0-9_.\/-]+:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-VERSION ?= 2.76-26.04
+VERSION ?= 2.78-26.04
 DOCKER ?= docker
 IMAGE ?= snap:$(VERSION)
 # e.g. --destructive-mode when building inside a throwaway vm

@@ -53,12 +53,13 @@ suites:
       PATH: $PATH:$SHARED_LIBRARIES
       TMPDIR: $SPREAD_PATH/tests/spread/tmp
       IMAGE_NAME: spread-test-snap
+      ROCK_VERSION: 2.78-26.04
 
     prepare: |
       apt-get update -q
       DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends skopeo
       arch="$(dpkg --print-architecture)"
-      skopeo --insecure-policy copy "oci-archive:$SPREAD_PATH/snap/2.76-26.04/snap_2.76-26.04_$arch.rock" "docker-daemon:$IMAGE_NAME:latest"
+      skopeo --insecure-policy copy "oci-archive:$SPREAD_PATH/snap/$ROCK_VERSION/snap_${ROCK_VERSION}_$arch.rock" "docker-daemon:$IMAGE_NAME:latest"
       mkdir -p "$TMPDIR"
 
     restore: |

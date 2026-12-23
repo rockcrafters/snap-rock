@@ -3,7 +3,7 @@
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/)
 [![rocks](https://img.shields.io/badge/%F0%9F%AA%A8-rocks-E95420)](https://documentation.ubuntu.com/rockcraft/)
 
-bare-base [rock](https://documentation.ubuntu.com/rockcraft/) that runs the stock ubuntu snapd (2.76) with pebble as pid 1, on top of a real systemd (259, ubuntu 26.04 chisel slices). `docker exec <c> snap install <thing>` works.
+bare-base [rock](https://documentation.ubuntu.com/rockcraft/) that runs the stock ubuntu snapd (2.78) with pebble as pid 1, on top of a real systemd (259, ubuntu 26.04 chisel slices). `docker exec <c> snap install <thing>` works.
 
 ```
 docker run -d --name sysd \
@@ -11,7 +11,7 @@ docker run -d --name sysd \
   --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --device /dev/fuse \
-  snap:2.76-26.04
+  snap:2.78-26.04
 docker exec sysd snap wait system seed.loaded
 docker exec sysd snap install hello-world
 docker exec sysd snap run hello-world      # Hello World!
@@ -97,7 +97,7 @@ the `chisel` part makes one cut of every slice in the image. its source is a chi
 makefile
 spread.yaml         the backend and the suite
 tests/spread/       lib/common.sh + general/test_*
-snap/2.76-26.04/
+snap/2.78-26.04/
   rockcraft.yaml
   files/systemd/    usr/local/bin/{nested-systemd,nsx,systemd-ready}, journald drop-in
   files/snapd/      usr/local/bin/snap, snapd.service drop-in, snap mount drop-in,
