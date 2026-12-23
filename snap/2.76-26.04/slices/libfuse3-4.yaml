@@ -5,7 +5,7 @@ essential:
 
 slices:
   libs:
-    hint: fuse 3 shared library
+    hint: Shared library for file systems
     essential:
       libc6_libs:
     contents:

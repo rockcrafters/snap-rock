@@ -10,6 +10,10 @@ trap 'dump_and_remove "$name"' EXIT
 wait_ready "$name" 60 2
 wait_seeded "$name" 60 2
 
+# REGRESSION: snapd.apparmor.service only starts where the container has its own
+# apparmor namespace, so test_boot did not see it fail on a missing binary
+[ -z "$(docker exec "$name" nsx systemctl --failed --no-pager --plain --no-legend)" ]
+
 docker exec "$name" snap install hello-world
 docker exec "$name" snap list | grep -E '^hello-world '
 

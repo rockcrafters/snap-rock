@@ -7,8 +7,10 @@ slices:
   # snap and snapctl. snap is the daemon's own binary under another name,
   # so the two share a slice.
   bins:
-    hint: snap and snapctl command line tools
+    hint: Snap command line tools
     essential:
+      # snap looks up the calling user before it talks to the daemon
+      base-passwd_data:
       libc6_libs:
     contents:
       /usr/bin/snap:  # Symlink to ../lib/snapd/snapd
@@ -23,73 +25,76 @@ slices:
   # applies; chisel cannot set extended attributes, so a consumer applies them
   # itself with `setcap - /usr/lib/snapd/snap-confine < snap-confine.caps`.
   confine:
-    hint: snap-confine and the snap launch helpers
+    hint: Snap launcher and its helpers
     essential:
       libc6_libs:
       libudev1_libs:
+      # snap-exec is snapctl under another name
+      snapd_bins:
     contents:
-      /etc/apparmor.d/usr.lib.snapd.snap-confine.real:
       /usr/lib/snapd/snap-confine:
       /usr/lib/snapd/snap-confine.caps:
       /usr/lib/snapd/snap-device-helper:
       /usr/lib/snapd/snap-discard-ns:
-      /usr/lib/snapd/snap-exec:
+      /usr/lib/snapd/snap-exec:  # Symlink to snapctl
       /usr/lib/snapd/snap-seccomp:
       /usr/lib/snapd/snap-update-ns:
       /usr/lib/udev/snappy-app-dev:  # Symlink to ../snapd/snap-device-helper
-      /var/lib/snapd/hostfs/: {make: true, mode: 0755}
-      /var/lib/snapd/lib/gl/: {make: true, mode: 0755}
-      /var/lib/snapd/lib/gl32/: {make: true, mode: 0755}
-      /var/lib/snapd/lib/glvnd/: {make: true, mode: 0755}
-      /var/lib/snapd/lib/vulkan/: {make: true, mode: 0755}
+      /var/lib/snapd/hostfs/:
+      /var/lib/snapd/lib/gl/:
+      /var/lib/snapd/lib/gl32/:
+      /var/lib/snapd/lib/glvnd/:
+      /var/lib/snapd/lib/vulkan/:
       /var/lib/snapd/void/: {make: true, mode: 0111}
 
   # The daemon with its units and state directories. The units are shipped
   # disabled, as the package does; enabling snapd.socket, snapd.service,
-  # snapd.seeded.service and snapd.apparmor.service is the consumer's job.
-  # The daemon reads snap files with unsquashfs, loads profiles with
-  # apparmor_parser where the kernel has apparmor, snapshots snap data with
-  # tar and gzip and talks to the store over https.
+  # snapd.seeded.service and snapd.apparmor.service is the consumer's job, and
+  # so is a running systemd. The units which only start on ubuntu core are left
+  # out.
   daemon:
-    hint: snapd and its systemd units
+    hint: Snap daemon and its systemd units
     essential:
+      # loads the profiles where the kernel has apparmor
       apparmor_bins:
+      # tar runs gzip through /bin/sh
+      base-files_bin:
+      base-files_tmp:
       ca-certificates_data:
+      dash_bins:
       gzip_bins:
       libc6_libs:
       snapd_bins:
       snapd_confine:
       squashfs-tools_bins:
-      tar_bins:
+      # snapshots of snap data, which snap remove takes too
+      tar_tar:
     contents:
-      /snap/: {make: true, mode: 0755}
+      /etc/apparmor.d/usr.lib.snapd.snap-confine.real:
+      /snap/:
       /usr/lib/snapd/snap-failure:
-      /usr/lib/snapd/snapd-apparmor:
+      /usr/lib/snapd/snapd-apparmor:  # Symlink to snapd-tool-wrap
+      /usr/lib/snapd/snapd-tool-wrap:
       /usr/lib/systemd/system-environment-generators/snapd-env-generator:
       /usr/lib/systemd/system-generators/snapd-generator:
       /usr/lib/systemd/system/snapd.apparmor.service:
-      /usr/lib/systemd/system/snapd.autoimport.service:
-      /usr/lib/systemd/system/snapd.core-fixup.service:
       /usr/lib/systemd/system/snapd.failure.service:
       /usr/lib/systemd/system/snapd.gpio-chardev-setup.target:
       /usr/lib/systemd/system/snapd.mounts-pre.target:
       /usr/lib/systemd/system/snapd.mounts.target:
-      /usr/lib/systemd/system/snapd.recovery-chooser-trigger.service:
       /usr/lib/systemd/system/snapd.seeded.service:
       /usr/lib/systemd/system/snapd.service:
-      /usr/lib/systemd/system/snapd.snap-repair.service:
-      /usr/lib/systemd/system/snapd.snap-repair.timer:
       /usr/lib/systemd/system/snapd.socket:
-      /usr/lib/systemd/system/snapd.system-shutdown.service:
       /usr/lib/tmpfiles.d/snapd.conf:
       /usr/share/dbus-1/system.d/snapd.system-services.conf:
-      /var/cache/snapd/: {make: true, mode: 0755}
-      /var/lib/snapd/: {make: true, mode: 0755}
+      /var/cache/snapd/:
+      /var/lib/snapd/:
       /var/lib/snapd/apparmor/profiles/: {make: true, mode: 0755}
-      /var/lib/snapd/apparmor/snap-confine/: {make: true, mode: 0755}
-      /var/lib/snapd/environment/: {make: true, mode: 0755}
-      /var/lib/snapd/snaps/: {make: true, mode: 0755}
-      /var/snap/: {make: true, mode: 0755}
+      /var/lib/snapd/apparmor/snap-confine/:
+      /var/lib/snapd/dbus-1/system-services/:
+      /var/lib/snapd/environment/:
+      /var/lib/snapd/snaps/partial/:
+      /var/snap/:
 
   # squashfuse, built into snapd under this name. snapd mounts snaps with it
   # instead of kernel squashfs when it finds itself in a container with

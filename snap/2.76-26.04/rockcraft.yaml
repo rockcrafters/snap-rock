@@ -196,19 +196,12 @@ parts:
       craftctl default
       cd "${CRAFT_PART_INSTALL}"
 
-      # enable what dh_systemd enables; mask the units that only make sense on
-      # ubuntu core or on a real boot (they self-skip anyway, this keeps
-      # `systemctl --failed` honest)
+      # enable what dh_systemd enables
       wants() { mkdir -p "etc/systemd/system/$1.wants"; ln -sf "/usr/lib/systemd/system/$2" "etc/systemd/system/$1.wants/$2"; }
       wants sockets.target snapd.socket
       wants multi-user.target snapd.service
       wants multi-user.target snapd.seeded.service
       wants multi-user.target snapd.apparmor.service
-      for unit in snapd.snap-repair.timer snapd.snap-repair.service \
-                  snapd.autoimport.service snapd.core-fixup.service \
-                  snapd.recovery-chooser-trigger.service snapd.system-shutdown.service; do
-        ln -sf /dev/null "etc/systemd/system/$unit"
-      done
 
   deb-security-manifest:
     plugin: make

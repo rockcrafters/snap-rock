@@ -9,9 +9,14 @@ slices:
   bins:
     hint: Mount and unmount fuse file systems
     essential:
+      # mount.fuse3 starts the file system through /bin/sh
+      base-files_bin:
+      dash_bins:
       fuse3_config:
       libc6_libs:
       libfuse3-4_libs:
+      # fusermount3 runs mount and umount to update mtab
+      mount_bins:
     contents:
       /usr/bin/fusermount:  # Symlink to fusermount3
       /usr/bin/fusermount3:
