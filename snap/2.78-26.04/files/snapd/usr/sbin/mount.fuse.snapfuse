@@ -1,0 +1,5 @@
+#!/bin/sh
+# mount(8) runs this for the snaps which snapd mounts with fuse. on some kernels,
+# e.g. the one of docker desktop, nothing on a snapfuse mount can be executed
+# without nosuid. it fails with EINVAL, on the lookup of security.capability
+exec /usr/sbin/mount.fuse3 "$@" -t fuse.snapfuse -o nosuid

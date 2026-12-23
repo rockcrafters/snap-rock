@@ -1,43 +1,52 @@
 #!/usr/bin/env bash
-# full contract: install hello-world from the store, run it through the real
-# snap-confine, see the mounts from outside the namespace, remove it.
+# the life of a snap from the store, with all the flags
 
 source common.sh
 
 name=$(launch_rock snap "${BOOT_FLAGS[@]}" "${RUN_FLAGS[@]}" "${FUSE_FLAGS[@]}")
 trap 'dump_and_remove "$name"' EXIT
+wait_ready "$name"
 
-wait_ready "$name" 60 2
-wait_seeded "$name" 60 2
-
-# REGRESSION: snapd.apparmor.service only starts where the container has its own
-# apparmor namespace, so test_boot did not see it fail on a missing binary
-[ -z "$(docker exec "$name" nsx systemctl --failed --no-pager --plain --no-legend)" ]
+# REGRESSION: snapd.apparmor.service only starts in a container with MAC_ADMIN,
+# so test_boot did not see it fail on a missing binary
+assert_no_failed_units "$name"
 
 docker exec "$name" snap install hello-world
-docker exec "$name" snap list | grep -E '^hello-world '
 
-# mounted with squashfuse, nosuid (the drop-in), visible from pebble's namespace
-docker exec "$name" nsx sh -c 'mount | grep "/snap/hello-world/"' | grep -q 'fuse.snapfuse'
-docker exec "$name" nsx sh -c 'mount | grep "/snap/hello-world/"' | grep -q 'nosuid'
-docker exec "$name" ls /snap/hello-world/current/meta/snap.yaml
+# without nosuid nothing on the mount can be executed on some kernels. it works
+# on most, hence the check for the option
+docker exec "$name" mount | grep '/snap/hello-world/' | grep 'fuse.snapfuse' | grep -q 'nosuid'
 
-# run it, both spellings
-docker exec "$name" snap run hello-world | grep -q 'Hello World!'
-docker exec "$name" nsx sh -c 'PATH=/snap/bin:$PATH hello-world' | grep -q 'Hello World!'
+docker exec "$name" hello-world | grep -q 'Hello World!'
+# file capabilities on snap-confine are what lets anyone but root run a snap
+docker exec -u 1000:1000 "$name" snap run hello-world | grep -q 'Hello World!'
 
-# confinement: strict inside our own apparmor namespace, devmode elsewhere
 confinement=$(docker exec "$name" snap debug confinement)
-docker exec "$name" snap debug sandbox-features || true
-if [ "$AA_STRICT" = 1 ]; then
+if [ -n "$AA_NS" ]; then
     [ "$confinement" = strict ]
-    # hello-world.evil writes outside its sandbox and must be denied
+    # writes outside of its sandbox
     docker exec "$name" snap run hello-world.evil 2>&1 | grep -q 'Permission denied'
 else
     [ "$confinement" = partial ]
 fi
 
-# remove (the snapshot step needs tar+gzip in the image)
+# a package upgrade re-executes systemd, which has to keep the mounts
+docker exec "$name" systemctl daemon-reexec
+wait_ready "$name"
+docker exec "$name" snap run hello-world | grep -q 'Hello World!'
+
+# a new revision, from a file. running the snap has to pick up its mount
+docker exec "$name" sh -c 'cp /var/lib/snapd/snaps/hello-world_*.snap /root/hello.snap'
+docker exec "$name" snap install --dangerous /root/hello.snap
+[ "$(docker exec "$name" snap run --shell hello-world -c 'echo $SNAP')" = /snap/hello-world/x1 ]
+
+# removing takes a snapshot, which needs tar and gzip
 docker exec "$name" snap remove hello-world
-docker exec "$name" snap list 2>/dev/null | grep -qE '^hello-world ' && exit 1
-docker exec "$name" nsx sh -c '! mount | grep -q "/snap/hello-world/"'
+docker exec "$name" snap saved | grep -q '^1 .*hello-world'
+docker exec "$name" test ! -e /snap/hello-world
+
+# REGRESSION: a drop-in with nosuid for all snap mounts broke the bind mounts of
+# snap try
+docker exec "$name" unsquashfs -q -n -d /root/hello /root/hello.snap
+docker exec "$name" snap try /root/hello
+docker exec "$name" snap run hello-world | grep -q 'Hello World!'

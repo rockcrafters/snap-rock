@@ -1,0 +1,36 @@
+#!/bin/sh
+# what snapd needs from the container, before anything of snapd starts
+set -eu
+
+# rockcraft drops file capabilities when it packs a rock
+setcap -q - /usr/lib/snapd/snap-confine < /usr/lib/snapd/snap-confine.caps
+
+# apparmor, one of
+# - not in the kernel. snapd runs every snap in devmode
+# - in a namespace of the container's own, with CAP_MAC_ADMIN. snapd loads its
+#   profiles there, and snaps are strictly confined
+# - anything else. hide apparmor, so that snapd uses devmode and doesn't touch
+#   the policy of the host
+aa=/sys/kernel/security/apparmor
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ]; then
+    mount -t securityfs securityfs /sys/kernel/security 2>/dev/null || true
+    level=$(cat $aa/.ns_level 2>/dev/null || echo 0)
+    if [ "$level" -gt 0 ] && capsh --has-b=cap_mac_admin 2>/dev/null; then
+        echo "apparmor: strict"
+    else
+        if [ "$level" = 0 ] && grep -qs '^/usr/lib/snapd/snap-confine ' $aa/profiles; then
+            echo "apparmor: the host has snapd, and its snap-confine profile applies here too, so snap run will fail. give the container an apparmor namespace, see the readme" >&2
+        fi
+        umount /sys/kernel/security 2>/dev/null || true
+        mount -t tmpfs -o ro,nosuid,nodev none /sys/module/apparmor
+        echo "apparmor: devmode"
+    fi
+fi
+
+# without fuse snapd mounts snaps through loop devices. mount asks for a free
+# one, which can have any number the host doesn't use, and expects its node
+if [ ! -e /dev/fuse ] && [ -e /dev/loop-control ]; then
+    for i in $(seq 0 63); do
+        [ -e "/dev/loop$i" ] || mknod "/dev/loop$i" b 7 "$i"
+    done
+fi

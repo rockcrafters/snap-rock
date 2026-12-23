@@ -1,2 +1,2 @@
-summary: pebble boots the nested systemd; snapd comes up and seeds; journal and dbus work
+summary: systemd boots under pebble, and snapd is up and seeded
 execute: bash -ex test_boot.sh

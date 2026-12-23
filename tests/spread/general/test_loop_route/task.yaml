@@ -1,2 +1,2 @@
-summary: without /dev/fuse snapd mounts snaps with kernel squashfs through loop devices
+summary: without /dev/fuse snapd mounts snaps through loop devices
 execute: bash -ex test_loop_route.sh

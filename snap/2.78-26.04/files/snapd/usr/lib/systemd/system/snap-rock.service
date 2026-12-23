@@ -1,0 +1,9 @@
+[Unit]
+Description=Prepare the container for snapd
+DefaultDependencies=no
+Before=sysinit.target snapd.apparmor.service snapd.mounts-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/snap-rock/setup

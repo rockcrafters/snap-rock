@@ -1,37 +1,26 @@
 # Set bash options
 set -eux
 
-# the runtime contract, in tiers. see the readme.
-#
-# BOOT_FLAGS   -- enough to boot systemd and to `snap install`/`snap remove`
-# RUN_FLAGS    -- what snap-confine additionally needs to `snap run`
-# FUSE_FLAGS   -- snaps mounted with squashfuse (fuse.snapfuse)
-# LOOP_FLAGS   -- snaps mounted with kernel squashfs through loop devices
-#
-# apparmor: on a host without it, `apparmor=unconfined` is all it takes and
-# snaps run as devmode. on a host with it, the container needs its own apparmor
-# namespace (host snapd profiles would otherwise attach to the rock's
-# snap-confine by path), and with CAP_MAC_ADMIN snapd loads its profiles into
-# that namespace and snaps run strictly confined. the spread host is a
-# privileged container on the host kernel, so it can create the namespace.
-AA_NS=snap-rock-spread
-AA_STRICT=0
-if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ]; then
-    mount -t securityfs securityfs /sys/kernel/security 2>/dev/null || true
-    mkdir -p "/sys/kernel/security/apparmor/policy/namespaces/$AA_NS"
-    AA_BOOT_FLAGS=(--security-opt "apparmor=:$AA_NS:unconfined")
-    AA_RUN_FLAGS=(--cap-add MAC_ADMIN)
-    AA_STRICT=1
-else
-    AA_BOOT_FLAGS=(--security-opt apparmor=unconfined)
-    AA_RUN_FLAGS=()
-fi
-
-BOOT_FLAGS=(--tmpfs /run --tmpfs /run/lock --tmpfs /tmp --cap-add SYS_ADMIN "${AA_BOOT_FLAGS[@]}")
+# the container flags, see the readme
+BOOT_FLAGS=(--tmpfs /run --cap-add SYS_ADMIN)
 RUN_FLAGS=(--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE
-           --security-opt seccomp=unconfined "${AA_RUN_FLAGS[@]}")
+           --security-opt seccomp=unconfined)
 FUSE_FLAGS=(--device /dev/fuse)
 LOOP_FLAGS=(--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw')
+
+# on a host with apparmor each test gets a namespace of its own, since a
+# container without MAC_ADMIN breaks the strict ones it shares a namespace with.
+# the spread host is a privileged container on the kernel of the host, so it can
+# create them
+AA_NS=
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ]; then
+    AA_NS="snap-rock-${PWD##*/}"
+    AA_NS_DIR="/sys/kernel/security/apparmor/policy/namespaces/$AA_NS"
+    mount -t securityfs securityfs /sys/kernel/security 2>/dev/null || true
+    mkdir -p "$AA_NS_DIR"
+    BOOT_FLAGS+=(--security-opt "apparmor=:$AA_NS:unconfined")
+    RUN_FLAGS+=(--cap-add MAC_ADMIN)
+fi
 
 function launch_rock() {
     # launch_rock NAME [docker run flags...]
@@ -42,40 +31,41 @@ function launch_rock() {
 }
 
 function wait_ready() {
-    # wait_ready NAME [tries] [nap]: the nested systemd finished booting
-    local name="$1" tries="${2:-60}" nap="${3:-2}" i
+    # wait_ready NAME [tries] [nap]: systemd finished booting, and snapd is seeded
+    local name="$1" tries="${2:-120}" nap="${3:-1}" i
     for ((i = 0; i < tries; i++)); do
-        if docker exec "$name" /usr/local/bin/systemd-ready 2>/dev/null; then
+        if docker exec "$name" systemctl is-active default.target 2>/dev/null; then
             return 0
         fi
         sleep "$nap"
     done
     printf 'timed out waiting for systemd in %s\n' "$name" >&2
-    docker logs "$name" 2>&1 | tail -40 || true
-    docker exec "$name" pebble logs systemd 2>&1 | tail -40 || true
     return 1
 }
 
-function wait_seeded() {
-    # wait_seeded NAME [tries] [nap]: snapd is up and seeded
-    local name="$1" tries="${2:-60}" nap="${3:-2}" i
+function wait_logged() {
+    # wait_logged NAME PATTERN [tries] [nap]: PATTERN shows up in `pebble logs`
+    local name="$1" pattern="$2" tries="${3:-20}" nap="${4:-0.5}" i
     for ((i = 0; i < tries; i++)); do
-        if docker exec "$name" snap changes 2>/dev/null | grep -qE '^[0-9]+ +Done .*Initialize system state'; then
+        if docker exec "$name" pebble logs -n all journal | grep -qE "$pattern"; then
             return 0
         fi
         sleep "$nap"
     done
-    printf 'timed out waiting for snapd seeding in %s\n' "$name" >&2
-    docker exec "$name" snap changes || true
-    docker exec "$name" nsx journalctl -u snapd --no-pager -n 40 || true
+    printf 'no %s in the pebble logs of %s\n' "$pattern" "$name" >&2
     return 1
+}
+
+function assert_no_failed_units() {
+    [ -z "$(docker exec "$1" systemctl --failed --no-pager --plain --no-legend)" ]
 }
 
 function dump_and_remove() {
     # dump_and_remove NAME: for EXIT traps
     local name="$1"
     docker logs "$name" 2>&1 | tail -30 || true
-    docker exec "$name" pebble logs systemd 2>&1 | tail -20 || true
-    docker exec "$name" nsx systemctl --failed --no-pager --plain 2>/dev/null || true
+    docker exec "$name" pebble logs -n 40 journal 2>&1 || true
+    docker exec "$name" systemctl --failed --no-pager --plain 2>/dev/null || true
     docker rm --force "$name" &>/dev/null || true
+    [ -z "$AA_NS" ] || rmdir "$AA_NS_DIR" || true
 }

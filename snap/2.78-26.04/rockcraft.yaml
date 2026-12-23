@@ -2,19 +2,11 @@ name: snap
 title: snap rock
 summary: stock snapd on ubuntu 26.04 in a pebble rock, with a real systemd underneath
 description: |
-  bare-base rock that runs the stock ubuntu snapd (2.78) inside a container
-  whose pid 1 is pebble, on top of a real systemd (259, from the ubuntu 26.04
-  chisel slices).
+  bare-base rock whose pid 1 is pebble, with a real systemd (259) under it and
+  the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel
+  slices. `docker exec <c> snap install x` just works.
 
-  systemd insists on being pid 1 of its pid namespace, so the single pebble
-  service starts it in a nested pid+mount namespace. everything systemd
-  supervises (dbus, journald, snapd, snap mount units, snap services)
-  lives in there; `/snap/*` mounts propagate back out. `snap` on the outside
-  is a wrapper that enters the namespace, so `docker exec <c> snap install x`
-  just works.
-
-  intended for test hosts and ci that need to `snap install` things (and for
-  anything else that wants systemd-managed services in a pebble rock). not a
+  intended for test hosts and ci that need to `snap install` things. not a
   general application base. see the readme for the container flags it needs.
 version: '2.78-26.04'
 
@@ -28,163 +20,93 @@ platforms:
 environment:
   LANG: C.UTF-8
   PATH: /snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-  # the rock is immutable: snapd and snap must never re-exec into the snapd snap
+  # for the snap command. what systemd starts gets it from system.conf.d
   SNAP_REEXEC: "0"
 
 services:
   systemd:
     override: replace
-    summary: systemd as pid 1 of a nested pid namespace; snapd runs in there
-    command: /usr/local/bin/nested-systemd
+    summary: systemd in system mode
+    command: /usr/lib/systemd/systemd
+    environment:
+      LD_PRELOAD: /usr/lib/systemd/pebble-shim.so
     startup: enabled
     on-success: shutdown
     on-failure: shutdown
-    # a systemd that is alive but stopped answering is as good as dead
-    on-check-failure:
-      systemd-ready: shutdown
     kill-delay: 30s
 
+  journal:
+    override: replace
+    summary: the journal, for pebble logs
+    command: journalctl --follow --lines=all --no-hostname
+    environment:
+      LD_PRELOAD: /usr/lib/systemd/pebble-shim.so
+    startup: enabled
+
 checks:
-  systemd-ready:
+  systemd:
     override: replace
     level: ready
-    period: 10s
-    timeout: 5s
-    threshold: 12
+    period: 5s
     exec:
-      command: /usr/local/bin/systemd-ready
-  snapd-ready:
-    override: replace
-    level: ready
-    period: 15s
-    timeout: 10s
-    threshold: 8
-    exec:
-      command: /usr/local/bin/snap version
+      command: systemctl is-active default.target
 
 parts:
-  # every slice in the image, in one cut. systemd_core is not in the upstream
-  # release yet, hence the branch. slices/ has the packages with no slices
-  # upstream, and is laid over the checkout before cutting.
+  # every slice in the image, in one cut. stage-slices can't cut the ones in
+  # slices/, which are not in chisel-releases yet
   chisel:
     plugin: nil
-    source: https://github.com/lczyk/chisel-releases.git
+    source: https://github.com/canonical/chisel-releases.git
     source-type: git
-    source-branch: chore/26.04/fix-systemd
+    source-branch: ubuntu-26.04
     source-depth: 1
-    build-packages:
-      - libcap2-bin
-    permissions:
-      # chisel does not carry setuid; fusermount3 wants it for non-root mounts
-      - path: usr/bin/fusermount3
-        mode: "4755"
-      - path: tmp
-        mode: "1777"
-      - path: var/tmp
-        mode: "1777"
-      - path: root
-        mode: "700"
     override-build: |
-      # check that the local slices are not upstreamed already
       for definition in "${CRAFT_PROJECT_DIR}"/slices/*.yaml; do
         name="$(basename "${definition}")"
-        if cmp -s "${definition}" "slices/${name}"; then
-          echo "slices/${name} is in chisel-releases as is, drop the vendored copy" >&2
+        if [ -e "slices/${name}" ]; then
+          echo "chisel-releases has slices/${name} now, drop the vendored copy" >&2
           exit 1
         fi
         cp "${definition}" slices/
       done
 
-      slices=()
-
-      slices+=(
+      slices=(
         base-files_base
         base-files_chisel
         base-files_release-info
         base-passwd_data
-        libc-bin_getent
-        libc-bin_ldconfig
-        libc-bin_locale
-        tzdata_zoneinfo
-      )
-
-      # the core tier is pid 1, journald, sysusers/tmpfiles, the targets a
-      # packaged unit names and pid 1 on the system bus. snapd calls
-      # systemd-detect-virt to pick fuse over loop devices and to skip udev
-      # rule reloads in a container; nothing else it runs (hostnamectl,
-      # timedatectl, systemd-run) matters here
-      slices+=(
-        systemd_core
-        systemd_detect-virt
-        dbus_bins
         dbus_services
-      )
-
-      # shells and the tools the wrapper scripts call (unshare/nsenter/mount,
-      # ps, sed/grep)
-      slices+=(
-        bash_bins
-        coreutils_bins
-        dash_bins
-        grep_bins
-        mount_bins
-        procps_bins
-        sed_bins
-        util-linux_bins
-      )
-
-      # snapd, and getcap/setcap/getpcaps for its boot hook
-      slices+=(
-        libcap2-bin_bins
+        systemd_core
         snapd_daemon
         snapd_fuse
+        # snapd asks it whether to use fuse, and whether there is udev
+        systemd_detect-virt
+        # snapd also runs cp, sync, mount and getent, and runuser for snapshots
+        # of what a user has in ~/snap
+        coreutils_bins
+        libc-bin_getent
+        mount_bins
+        util-linux_su-support
+        # for files/snapd/usr/lib/snap-rock/setup
+        dash_bins
+        grep_bins
+        libcap2-bin_bins
       )
-
       chisel cut --release ./ --arch "${CRAFT_ARCH_BUILD_FOR}" \
         --root "${CRAFT_PART_INSTALL}" "${slices[@]}"
       cd "${CRAFT_PART_INSTALL}"
 
-      # chisel cannot set file capabilities. snapd's postinst applies these, and
-      # its boot hook does so again in case a layer store drops them
-      setcap -q - usr/lib/snapd/snap-confine < usr/lib/snapd/snap-confine.caps
-
-      # dirs snap-confine bind-mounts into every snap's rootfs, plus the usual
-      # fhs stubs a chiselled base does not carry
-      mkdir -p usr/src usr/lib/modules usr/lib/firmware media mnt home root \
-               var/tmp var/log tmp
-
-  # each part below is one component: its files, laid out as in the image, and
-  # what its postinst or first boot would have done
-  systemd:
-    plugin: dump
-    source: files/systemd
-    source-type: local
-    permissions:
-      - owner: 0
-        group: 0
-    override-build: |
-      craftctl default
-      cd "${CRAFT_PART_INSTALL}"
-
-      # no display manager here; upstream's default.target is graphical.target
-      mkdir -p etc/systemd/system
-      ln -sf /usr/lib/systemd/system/multi-user.target etc/systemd/system/default.target
-
-      # units that assume a tty or a real kernel we can talk to
-      for unit in getty@.service serial-getty@.service console-getty.service \
-                  systemd-firstboot.service systemd-modules-load.service \
-                  systemd-udevd.service systemd-udev-trigger.service; do
-        ln -sf /dev/null "etc/systemd/system/$unit"
-      done
-
-      # empty machine-id: systemd generates and commits one on first boot
+      # empty, not missing: a missing one makes it a first boot, on which systemd
+      # enables every unit it finds
       : > etc/machine-id
 
-      # podman's --systemd sniffing and incus's oci: pid-1 allowlist look for
-      # /sbin/init; systemd-sysv, which ships it, is not here
-      mkdir -p usr/sbin
-      ln -sf /usr/lib/systemd/systemd usr/sbin/init
+      # snap-confine bind mounts it into every snap
+      mkdir -p usr/src
 
+      systemctl --root=. enable snapd.socket snapd.service \
+        snapd.seeded.service snapd.apparmor.service
+
+  # what snapd needs from a container
   snapd:
     plugin: dump
     source: files/snapd
@@ -192,16 +114,15 @@ parts:
     permissions:
       - owner: 0
         group: 0
-    override-build: |
-      craftctl default
-      cd "${CRAFT_PART_INSTALL}"
 
-      # enable what dh_systemd enables
-      wants() { mkdir -p "etc/systemd/system/$1.wants"; ln -sf "/usr/lib/systemd/system/$2" "etc/systemd/system/$1.wants/$2"; }
-      wants sockets.target snapd.socket
-      wants multi-user.target snapd.service
-      wants multi-user.target snapd.seeded.service
-      wants multi-user.target snapd.apparmor.service
+  # lets systemd run as a child of pebble. same as in systemd-rock
+  pebble-shim:
+    plugin: make
+    source: files/pebble-shim
+    source-type: local
+    build-packages:
+      - gcc
+      - libc6-dev
 
   deb-security-manifest:
     plugin: make

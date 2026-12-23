@@ -3,110 +3,103 @@
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/)
 [![rocks](https://img.shields.io/badge/%F0%9F%AA%A8-rocks-E95420)](https://documentation.ubuntu.com/rockcraft/)
 
-bare-base [rock](https://documentation.ubuntu.com/rockcraft/) that runs the stock ubuntu snapd (2.78) with pebble as pid 1, on top of a real systemd (259, ubuntu 26.04 chisel slices). `docker exec <c> snap install <thing>` works.
+bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid 1, a real systemd (259) under it and the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel slices. it is for test hosts and ci which need to `snap install` things, not a general application base.
 
 ```
-docker run -d --name sysd \
-  --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+docker run -d --name snaps --tmpfs /run \
   --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --device /dev/fuse \
   snap:2.78-26.04
-docker exec sysd snap wait system seed.loaded
-docker exec sysd snap install hello-world
-docker exec sysd snap run hello-world      # Hello World!
-docker exec sysd nsx systemctl status       # the systemd inside
-docker rm -f sysd
+docker exec snaps snap wait system seed.loaded
+docker exec snaps snap install hello-world
+docker exec snaps hello-world
+docker stop -t 30 snaps
 ```
+
+on an ubuntu host the snap only runs with an apparmor namespace, see below.
+
+`snap`, `systemctl` and `journalctl` work from `docker exec` as they do on a host. snaps, their data and the journal survive a restart of the container.
+
+## container flags
+
+what for | flags
+---|---
+booting, and installing snaps | `--tmpfs /run --cap-add SYS_ADMIN`, and an apparmor option from the next table
+mounting snaps, either | `--device /dev/fuse`
+or | `--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw'`
+running snaps | `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=unconfined`
+
+- without `/dev/fuse` the rock creates nodes for `/dev/loop0` to `63`, and snaps are mounted by the kernel. loop devices are shared with the host and its other containers.
+- `seccomp=unconfined` is the blunt form. docker's default profile with `pivot_root` allowed should be enough (untested).
+
+apparmor decides how confined the snaps are:
+
+host | flags | snaps
+---|---|---
+no apparmor, e.g. docker desktop | `--security-opt apparmor=unconfined`, or nothing | devmode
+apparmor, but no snapd | `--security-opt apparmor=unconfined` | devmode
+apparmor | `--security-opt apparmor=:<namespace>:unconfined` | devmode
+apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN` | **strict**
+
+- on a host with snapd, e.g. most ubuntu ones, `apparmor=unconfined` lets snaps install but not run, since the host's profile for `snap-confine` applies to the one in the container too.
+- the namespace has to exist on the host. `make aa-ns` creates one called `snap-rock`, which is `mkdir /sys/kernel/security/apparmor/policy/namespaces/snap-rock`.
+- give each container a namespace of its own. a devmode container breaks the strict ones it shares one with.
+
+in devmode the container is all there is between a snap and the host, and a container with `SYS_ADMIN` and no apparmor is as good as root on the host. only run snaps in it which you would run there.
+
+podman and kubernetes should take the same capabilities and devices (untested), on kubernetes with an `emptyDir` with `medium: Memory` on `/run`. podman needs `/dev/fuse`. it sets `$container`, which makes snapd use fuse without checking that it is there.
 
 ## how it works
 
-systemd refuses to run unless it is pid 1 of its pid namespace, and pebble has to be pid 1 of the container. so the one pebble service, `nested-systemd`, starts systemd inside a nested pid+mount namespace:
+pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](snap/2.78-26.04/files/pebble-shim/pebble-shim.c) into it, which tells it that it is. apart from that systemd is a normal child of pebble. the shim is the one from systemd-rock:
 
 ```
 pebble (pid 1)
-  service systemd  -> unshare --pid --fork --mount-proc --propagation unchanged /usr/lib/systemd/systemd
-    systemd 259 (pid 1 of the nested ns)
-      journald, dbus
-      snapd.socket / snapd.service, snap mount units, snap.*.service
+  service systemd  -> systemd 259 -> journald, dbus, snapd, snap mounts, services of snaps
+  service journal  -> journalctl --follow
+  check systemd    -> systemctl is-active default.target
 ```
 
-- `nsx <cmd>` ("namespace exec") runs a command inside that namespace (`nsenter -t <pid> -p -m`); it is a no-op when already inside. `/usr/local/bin/snap` is `nsx /usr/bin/snap`, so `snap` from `docker exec` or `pebble exec` reaches the daemon, and `nsx bash` (`make shell`) gives a shell where `systemctl`, `journalctl` and `snap` behave as on a host. `/snap/bin` is on the image's PATH.
-- `/snap/*` mounts made inside propagate back out (the wrapper marks `/` rshared before unsharing), so the outer namespace sees installed snaps too. anything that talks to systemd or snapd, or needs the pid namespace (`snap run`), goes through `nsx`.
-- pebble's SIGTERM is turned into SIGRTMIN+3 for the nested systemd, so `docker stop` is a clean shutdown (well under a second).
-- the wrapper mounts its own read-write `cgroup2` in the container's cgroup namespace before starting systemd. docker's read-only mount is not enough and a bind mount of the host tree gives systemd and snapd a view that does not match `/proc/self/cgroup` (journald fails to start, `snap-update-ns` freezes its own scope).
-- `SNAP_REEXEC=0` everywhere (image environment, `snapd.service` drop-in): the image is immutable, the daemon must not replace itself with the snapd snap from the store. the snapd snap still gets installed as a prerequisite of core-based snaps; it is not used.
-- pebble checks: `systemd-ready` (systemd finished booting; if it stops answering, pebble shuts the container down) and `snapd-ready` (`snap version` answers). journald forwards to the console, so `docker logs` / `pebble logs systemd` carry the whole journal.
+- the check passes once snapd is seeded, since `snapd.seeded.service` is part of the boot.
+- stopping the container stops the services of snaps cleanly. they get up to 30s, but only if docker waits as long, hence the `-t 30`.
+- the container exits when systemd does, with 10 if it failed. a systemd which hangs only fails the check.
+- `docker exec <c> pebble logs journal` has the journal. `docker logs` only has pebble's own lines, unless the container is started with `--verbose` after the image name.
 
-## runtime contract
+what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snapd):
 
-tiers. everything is `--cap-add` and `--security-opt`, no `--privileged`.
+- `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snapd/usr/lib/snap-rock/setup) before anything of snapd starts. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
+- `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the snapd from the store. that one still gets installed along with most snaps, but isn't used.
+- `mount.fuse.snapfuse` adds `nosuid` to the mounts of snaps. without it nothing on them can be executed on some kernels, e.g. the one of docker desktop.
 
-| tier | flags | what works |
-| --- | --- | --- |
-| boot | `--tmpfs /run --tmpfs /run/lock --tmpfs /tmp --cap-add SYS_ADMIN --security-opt apparmor=<see below>` | systemd boots (`running`, nothing failed), journald, dbus, snapd seeds; `snap install`/`remove` with a mount source |
-| run | + `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=unconfined` | `snap run`: snap-confine needs those capabilities and `pivot_root`, which docker's default seccomp profile denies |
-| mount source | `--device /dev/fuse` **or** `--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw'` | with fuse, snapd mounts snaps with squashfuse; without it, kernel squashfs through loop devices (the wrapper creates nodes for `/dev/loop0-63`; loop devices are host-global, the host's own are skipped). if both are given, fuse wins |
+## what is missing
 
-apparmor, which decides how confined the snaps are:
+- `hostnamectl`, so `snap get system` fails without a key. with a key it works, apart from `system.hostname`.
+- `ssh-keygen`, so `snap changes` has an _"Initialize device"_ which failed. the store works without it.
+- `groupadd` and `useradd`, so snaps with a system user of their own (`snap_daemon`) don't install.
+- `strace` and `gdbserver`, for the options of `snap run` with those names.
+- udev and kmod. the container has the devices which the runtime gives it.
 
-| host | `--security-opt` | result |
-| --- | --- | --- |
-| kernel without apparmor (docker desktop, ...) | `apparmor=unconfined` (accepted, no-op) | snaps run as devmode (`snap debug confinement` = `partial`) |
-| ubuntu host, no namespace | `apparmor=unconfined` | boots and installs; the host's own `/usr/lib/snapd/snap-confine` profile attaches to the rock's snap-confine by path and `snap run` gets an exec denial. the wrapper warns about it |
-| ubuntu host, own namespace | `apparmor=:snap-rock:unconfined` after `mkdir /sys/kernel/security/apparmor/policy/namespaces/snap-rock` on the host (`make aa-ns`) | devmode; nothing of the host's policy attaches |
-| ubuntu host, own namespace + `--cap-add MAC_ADMIN` | same | the wrapper exposes securityfs, snapd loads its profiles into the namespace, snaps run **strict**: `snap debug confinement` = `strict`, `hello-world.evil` is denied |
+## troubleshooting
 
-`seccomp=unconfined` is the blunt form; a docker default profile with `pivot_root` added should do (untested). without any flags the service cannot start and the container exits, on purpose. docker's own `docker-default` apparmor profile denies the wrapper's mounts, so some `apparmor=` option is always needed on apparmor hosts.
-
-podman: the same caps and devices. kubernetes: `capabilities.add`, a fuse device plugin or `privileged: true`, memory-backed `emptyDir`s for `/run` and `/tmp`; pod security `baseline` will not admit it.
-
-## what is in the image
-
-- ubuntu 26.04 chisel slices: `systemd` and the base userland are cut from the [`chore/26.04/fix-systemd`](https://github.com/lczyk/chisel-releases/tree/chore/26.04/fix-systemd) branch of chisel-releases, the rest from upstream. `systemd_core` (pid 1, journald, sysusers, tmpfiles, the targets a packaged unit names, pid 1 on the system bus) plus `systemd_detect-virt`, which snapd runs to choose fuse over loop devices and to skip udev rule reloads in a container. no logind, hostnamed, localed, timedated or networkd: nothing in the container needs them. then `dbus`, `libc-bin`, `base-files`, `base-passwd`, bash, dash, coreutils, grep, sed, tar, gzip, procps, util-linux, mount, libcap2-bin, squashfs-tools, apparmor, ca-certificates, tzdata.
-- `snapd`, `fuse3` and `libfuse3-4` have no chisel slices upstream, so `slices/` here carries a first cut of them (`snapd_bins`, `snapd_confine`, `snapd_daemon`, `snapd_fuse`, `fuse3_bins`, `libfuse3-4_libs`), overlaid on the chisel-releases checkout at build time. they are meant to go to the branch and then upstream. what they leave out of the snapd deb: the ubuntu core only tooling (`snap-bootstrap`, `snap-preseed`, `snap-recovery-chooser`, `snap-repair`, `snap-fde-keymgr`, `snap-gpio-helper`, about half of the deb), the strace / gdbserver shims, the user session agent and desktop integration, shell completion. none of the deb's dependency closure is in the image: what used to arrive with it (`systemd`, `udev`, `dbus`, `apparmor`, `openssh-client`, `adduser`, `debconf`, ...) is either a slice above or not wanted.
-- rock-side fixups that a deb postinst would normally do: `snap-confine` file capabilities, `/var/lib/snapd/void`, unit enablement, plus `/usr/sbin/init`, `default.target -> multi-user.target`, masks for getty/firstboot/modules-load/udevd, an empty `/etc/machine-id`, `/usr/src` and the other directories snap-confine bind-mounts into every snap.
-
-## what is not there / caveats
-
-- **confinement**: strict only inside an apparmor namespace of its own with `CAP_MAC_ADMIN` (see the contract). everywhere else snapd runs everything as devmode (`snap debug confinement` = `partial`) and the container is the security boundary. seccomp filtering of snaps works either way.
-- **squashfuse 0.5.x bug**: on a `fuse.snapfuse` mount without `nosuid`, every `execve` fails with EINVAL (the kernel's `security.capability` xattr lookup goes wrong). the wrapper installs a drop-in that adds `nosuid` to all snap mount units on the fuse path. the loop-device path does not need it.
-- no udev, no kmod, no resolved/timesyncd (masked or absent: containers get devices, dns and time from the runtime).
-- no `hostnamectl`: `snap get system` with no key (or `-d`) and `snap get system system.hostname` fail with _"cannot get hostname"_, because snapd reads the hostname through it. everything else under `snap get system` works, and `snap set system hostname=` is ubuntu core only anyway. `systemd_hostname` would fix it, at the price of `systemd-hostnamed`, polkit and most of the system units that were taken out.
-- no `ssh-keygen`: snapd generates its device key with it, so the "Initialize device" change (store registration, after the first `snap install`) fails and retries with backoff. nothing depends on it, the store serves unregistered devices; `snap changes` shows the error. `openssh-client_bins` would fix it.
-- `snap run --strace` and `--gdb` are out with their shims; there is no strace or gdbserver in the image.
-- `snap remove` takes a snapshot with `tar` and `gzip`; they are in the image for that reason only.
-- the snapd snap and the base snaps are downloaded from the store on first use, so the container needs network for anything snap.
+- **the container exits right away with 10** systemd has nowhere to print early errors without a tty, so run it with `-t -e SYSTEMD_LOG_TARGET=console`. a missing flag from the first table is the usual reason, or docker's own apparmor profile, which doesn't allow mounting.
+- **snaps install but don't run** see what `docker exec <c> journalctl -u snap-rock` says about apparmor, and check the flags for running snaps.
+- **_"Too many open files"_ in there** each container takes about 8 inotify instances, and ubuntu allows 128 per user. raise `fs.inotify.max_user_instances` on the host.
+- **_"Supervising process ... which is not our child"_ in the journal** harmless. systemd compares the parent pid with the 1 it was told it has.
 
 ## developing
 
 ```
 make build              # rockcraft pack (needs linux and rockcraft)
-make load run           # skopeo into docker, run with the full contract
-make shell              # bash inside the nested systemd
+make load run           # skopeo into docker, run it with all the flags
+make shell              # sh in the running rock
 make test               # needs docker, spread and ssh-keyscan, using the rock from make build
 ```
 
-tests are [spread](https://github.com/canonical/spread) tasks under `tests/spread/`. spread runs them in a privileged [spread-bread](https://github.com/lczyk/spread-bread) `bread-docker` container with the host's docker socket mounted, so every rock they start is a sibling container on the host. the backend is inline in `spread.yaml`. tests: `test_boot`, `test_stop`, `test_snap` (fuse), `test_loop_route`, `test_snap_service` (mosquitto), `test_tiers`.
+`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and the build copies them over its checkout before cutting. it fails once chisel-releases has a file of the same name, so that we know to drop ours.
 
-## layout
-
-the `chisel` part makes one cut of every slice in the image. its source is a chisel-releases branch, which rockcraft's own `stage-packages` cannot cut from, and `slices/*.yaml` is copied over the checkout first. the build fails as soon as a local slice file is identical to the one in chisel-releases, so we know to remove it. the `systemd` and `snapd` parts then add each component's own files from `files/<part>/`, laid out as in the image, and the postinst work they redo.
-
-```
-makefile
-spread.yaml         the backend and the suite
-tests/spread/       lib/common.sh + general/test_*
-snap/2.78-26.04/
-  rockcraft.yaml
-  files/systemd/    usr/local/bin/{nested-systemd,nsx,systemd-ready}, journald drop-in
-  files/snapd/      usr/local/bin/snap, snapd.service drop-in, snap mount drop-in,
-                    usr/lib/snap-rock/boot.d/20-snapd (setcap, apparmor, fuse-or-loop)
-  slices/           snapd.yaml, fuse3.yaml, libfuse3-4.yaml: chisel slices not upstream yet
-```
-
-`nested-systemd` runs every executable in `/usr/lib/snap-rock/boot.d/` before it unshares, so a part can prepare the container for its own component without the systemd part knowing about it.
+the tests are [spread](https://github.com/canonical/spread) tasks. they run in a privileged [spread-bread](https://github.com/lczyk/spread-bread) container with the docker socket of the host, so every rock they start is a container on the host. they install snaps from the store.
 
 ## license
 
-systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), snapd is GPL-3.0; per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image. rockcraft's `license` key takes a single spdx id, so it is left unset.
+systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), snapd is GPL-3.0. per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image. rockcraft's `license` key takes a single spdx id, so it is left unset.
