@@ -19,7 +19,7 @@ docker stop -t 30 snaps
 
 on an ubuntu host the snap only runs with an apparmor namespace, see below.
 
-`snap`, `systemctl` and `journalctl` work from `docker exec` as they do on a host. snaps, their data and the journal survive a restart of the container.
+`snap`, `systemctl` and `journalctl` work from `docker exec` as they do on a host. snaps, their data and the journal survive a restart of the container. it needs network, since snaps come from the store, most of them along with a base and the snapd snap.
 
 ## container flags
 
@@ -48,7 +48,10 @@ apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN`
 
 in devmode the container is all there is between a snap and the host, and a container with `SYS_ADMIN` and no apparmor is as good as root on the host. only run snaps in it which you would run there.
 
-podman and kubernetes should take the same capabilities and devices (untested), on kubernetes with an `emptyDir` with `medium: Memory` on `/run`. podman needs `/dev/fuse`. it sets `$container`, which makes snapd use fuse without checking that it is there.
+podman and kubernetes should take the same capabilities and devices (untested):
+
+- podman needs `/dev/fuse`. it sets `$container`, and snapd's systemd generator then turns every snap mount into a fuse one.
+- kubernetes needs an `emptyDir` with `medium: Memory` on `/run`, and a device plugin or `privileged: true` for the devices. pod security `baseline` doesn't admit any of this.
 
 ## how it works
 
@@ -69,7 +72,7 @@ pebble (pid 1)
 what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snapd):
 
 - `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snapd/usr/lib/snap-rock/setup) before anything of snapd starts. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
-- `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the snapd from the store. that one still gets installed along with most snaps, but isn't used.
+- `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the snapd from the store, which gets installed but isn't used.
 - `mount.fuse.snapfuse` adds `nosuid` to the mounts of snaps. without it nothing on them can be executed on some kernels, e.g. the one of docker desktop.
 
 ## what is missing
