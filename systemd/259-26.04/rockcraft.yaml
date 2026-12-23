@@ -1,0 +1,132 @@
+name: systemd
+title: systemd rock
+summary: a real systemd in a pebble rock
+description: |
+  bare-base rock whose pid 1 is pebble, with a real systemd (259, from the
+  ubuntu 26.04 chisel slices) in a nested pid+mount namespace. it boots
+  journald and dbus and nothing else.
+
+  intended for running and testing packaged units in a container, and as the
+  starting point for rocks of software which needs systemd. add units on top
+  with a dockerfile, or copy the parts into another rockcraft.yaml. see the
+  readme for the container flags it needs.
+version: '259-26.04'
+
+base: bare
+build-base: ubuntu@26.04
+
+platforms:
+  amd64:
+  arm64:
+
+environment:
+  LANG: C.UTF-8
+
+services:
+  systemd:
+    override: replace
+    summary: systemd as pid 1 of a nested pid namespace
+    command: /usr/local/bin/nested-systemd
+    startup: enabled
+    on-success: shutdown
+    on-failure: shutdown
+    # a systemd that is alive but stopped answering is as good as dead
+    on-check-failure:
+      systemd-ready: shutdown
+    kill-delay: 30s
+
+checks:
+  systemd-ready:
+    override: replace
+    level: ready
+    period: 10s
+    timeout: 5s
+    threshold: 12
+    exec:
+      command: /usr/local/bin/systemd-ready
+
+parts:
+  # systemd_core is not in the upstream release yet, hence the branch and not
+  # stage-packages
+  chisel:
+    plugin: nil
+    source: https://github.com/lczyk/chisel-releases.git
+    source-type: git
+    source-branch: chore/26.04/fix-systemd
+    source-depth: 1
+    permissions:
+      - path: tmp
+        mode: "1777"
+      - path: var/tmp
+        mode: "1777"
+      - path: root
+        mode: "700"
+    override-build: |
+      slices=(
+        base-files_base
+        base-files_chisel
+        base-files_release-info
+        base-passwd_data
+      )
+
+      # pid 1, journald, sysusers/tmpfiles, the targets a packaged unit names
+      # and pid 1 on the system bus
+      slices+=(
+        systemd_core
+        dbus_bins
+        dbus_services
+      )
+
+      # a shell and the tools the wrapper scripts call (unshare/nsenter/mount,
+      # sed)
+      slices+=(
+        coreutils_bins
+        dash_bins
+        mount_bins
+        sed_bins
+        util-linux_bins
+      )
+
+      chisel cut --release ./ --arch "${CRAFT_ARCH_BUILD_FOR}" \
+        --root "${CRAFT_PART_INSTALL}" "${slices[@]}"
+      cd "${CRAFT_PART_INSTALL}"
+
+      mkdir -p root var/tmp var/log tmp
+
+  # the same files as in the snap rock, `make check` compares the two
+  systemd:
+    plugin: dump
+    source: files/systemd
+    source-type: local
+    permissions:
+      - owner: 0
+        group: 0
+    override-build: |
+      craftctl default
+      cd "${CRAFT_PART_INSTALL}"
+
+      # no display manager here; upstream's default.target is graphical.target
+      mkdir -p etc/systemd/system
+      ln -sf /usr/lib/systemd/system/multi-user.target etc/systemd/system/default.target
+
+      # units that assume a tty or a real kernel we can talk to
+      for unit in getty@.service serial-getty@.service console-getty.service \
+                  systemd-firstboot.service systemd-modules-load.service \
+                  systemd-udevd.service systemd-udev-trigger.service; do
+        ln -sf /dev/null "etc/systemd/system/$unit"
+      done
+
+      # empty machine-id: systemd generates and commits one on first boot
+      : > etc/machine-id
+
+      # podman's --systemd sniffing and incus's oci: pid-1 allowlist look for
+      # /sbin/init; systemd-sysv, which ships it, is not here
+      mkdir -p usr/sbin
+      ln -sf /usr/lib/systemd/systemd usr/sbin/init
+
+  deb-security-manifest:
+    plugin: make
+    source: https://github.com/canonical/rocks-security-manifest
+    source-type: git
+    source-branch: main
+    override-prime: gen_manifest

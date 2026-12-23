@@ -34,10 +34,10 @@ FUSE_FLAGS=(--device /dev/fuse)
 LOOP_FLAGS=(--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw')
 
 function launch_rock() {
-    # launch_rock NAME [docker run flags...]
+    # launch_rock NAME [docker run flags...]: the snap rock, or $IMAGE
     local name="test_snap_$1"; shift
     docker rm -f "$name" &>/dev/null || true
-    docker run -d --name "$name" "$@" "$IMAGE_NAME:latest" > /dev/null
+    docker run -d --name "$name" "$@" "${IMAGE:-$SNAP_IMAGE}:latest" > /dev/null
     echo "$name"
 }
 

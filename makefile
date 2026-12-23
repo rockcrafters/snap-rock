@@ -6,9 +6,11 @@
 help:  ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^##@/ {printf "\n\033[1m%s\033[0m\n", substr($$0, 5)} /^[a-zA-Z0-9_.\/-]+:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-VERSION ?= 2.78-26.04
+SNAP_VERSION ?= 2.78-26.04
+SYSTEMD_VERSION ?= 259-26.04
 DOCKER ?= docker
-IMAGE ?= snap:$(VERSION)
+SNAP_IMAGE ?= snap:$(SNAP_VERSION)
+SYSTEMD_IMAGE ?= systemd:$(SYSTEMD_VERSION)
 # e.g. --destructive-mode when building inside a throwaway vm
 ROCKCRAFT_ARGS ?=
 
@@ -24,8 +26,12 @@ endif
 
 SPREAD_FILTER ?= docker:ubuntu-26.04-$(NATIVE_ARCH)
 
-ROCK := snap/$(VERSION)/snap_$(VERSION)_$(NATIVE_ARCH).rock
-SRCS := $(shell find snap/$(VERSION)/files snap/$(VERSION)/slices -type f) snap/$(VERSION)/rockcraft.yaml
+SNAP_DIR := snap/$(SNAP_VERSION)
+SYSTEMD_DIR := systemd/$(SYSTEMD_VERSION)
+SNAP_ROCK := $(SNAP_DIR)/snap_$(SNAP_VERSION)_$(NATIVE_ARCH).rock
+SYSTEMD_ROCK := $(SYSTEMD_DIR)/systemd_$(SYSTEMD_VERSION)_$(NATIVE_ARCH).rock
+SNAP_SRCS := $(shell find $(SNAP_DIR)/files $(SNAP_DIR)/slices -type f) $(SNAP_DIR)/rockcraft.yaml
+SYSTEMD_SRCS := $(shell find $(SYSTEMD_DIR)/files -type f) $(SYSTEMD_DIR)/rockcraft.yaml
 
 # the runtime contract, see the readme. RUN_FLAGS are what snap-confine needs
 # on top of BOOT_FLAGS to actually `snap run` something.
@@ -48,27 +54,40 @@ FUSE_FLAGS := --device /dev/fuse
 ##@ build
 
 .PHONY: build
-build: $(ROCK)  ## Pack the rock for the native arch (narrow via VERSION=..)
+build: check $(SNAP_ROCK) $(SYSTEMD_ROCK)  ## Pack both rocks for the native arch
 
 # rockcraft does not see edits under slices/, so the chisel part is cleaned
-$(ROCK): $(SRCS) makefile
+define pack
 	@[ "$$(uname -s)" = Linux ] || { \
 		echo "packing needs linux: rockcraft is linux-only" >&2 ; exit 1 ; }
-	cd snap/$(VERSION) && rockcraft clean $(ROCKCRAFT_ARGS) chisel && rockcraft pack $(ROCKCRAFT_ARGS)
+	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) chisel && rockcraft pack $(ROCKCRAFT_ARGS)
+endef
+
+$(SNAP_ROCK): $(SNAP_SRCS) makefile
+	$(pack)
+
+$(SYSTEMD_ROCK): $(SYSTEMD_SRCS) makefile
+	$(pack)
+
+# a managed rockcraft build only sees its own project dir, so each rock has a copy
+.PHONY: check
+check:  ## Check that both rocks carry the same systemd files
+	diff -r $(SYSTEMD_DIR)/files/systemd $(SNAP_DIR)/files/systemd
 
 .PHONY: size
-size:  ## Show the size of the packed rock
-	@du -h $(ROCK)
+size:  ## Show the size of the packed rocks
+	@du -h $(SNAP_ROCK) $(SYSTEMD_ROCK)
 
 .PHONY: clean
 clean:  ## Remove the packed rocks
-	rm -f snap/*/*.rock
+	rm -f snap/*/*.rock systemd/*/*.rock
 
 ##@ run
 
 .PHONY: load
-load: $(ROCK)  ## Load the rock into the local docker daemon as IMAGE
-	skopeo --insecure-policy copy oci-archive:$(ROCK) docker-daemon:$(IMAGE)
+load: $(SNAP_ROCK) $(SYSTEMD_ROCK)  ## Load both rocks into the local docker daemon
+	skopeo --insecure-policy copy oci-archive:$(SNAP_ROCK) docker-daemon:$(SNAP_IMAGE)
+	skopeo --insecure-policy copy oci-archive:$(SYSTEMD_ROCK) docker-daemon:$(SYSTEMD_IMAGE)
 
 .PHONY: aa-ns
 aa-ns:  ## Create the apparmor namespace for strict confinement (needs root)
@@ -76,9 +95,9 @@ aa-ns:  ## Create the apparmor namespace for strict confinement (needs root)
 	mkdir -p $(AA_NS_DIR)
 
 .PHONY: run
-run:  ## Run the loaded rock with the full contract (fuse path)
+run:  ## Run the loaded snap rock with the full contract (fuse path)
 	$(DOCKER) rm -f snap-rock 2>/dev/null || true
-	$(DOCKER) run -d --name snap-rock $(BOOT_FLAGS) $(RUN_FLAGS) $(AA_FLAGS) $(FUSE_FLAGS) $(IMAGE)
+	$(DOCKER) run -d --name snap-rock $(BOOT_FLAGS) $(RUN_FLAGS) $(AA_FLAGS) $(FUSE_FLAGS) $(SNAP_IMAGE)
 	@for i in $$(seq 60); do \
 		$(DOCKER) exec snap-rock /usr/local/bin/systemd-ready 2>/dev/null && exit 0 ; \
 		sleep 1 ; \
@@ -98,5 +117,5 @@ stop:  ## Stop and remove the running rock
 ##@ test
 
 .PHONY: test
-test: $(ROCK)  ## Run the spread tests (narrow via SPREAD_FILTER=..)
+test: check $(SNAP_ROCK) $(SYSTEMD_ROCK)  ## Run the spread tests (narrow via SPREAD_FILTER=..)
 	spread $(SPREAD_FILTER)

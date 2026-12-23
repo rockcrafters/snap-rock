@@ -29,7 +29,7 @@ wait_seeded "$name" 60 2
 
 # chisel cuts the newest snapd in the archive, whatever the rock is called
 snapd_version=$(docker exec "$name" snap version | awk '$1 == "snapd" { print $2 }')
-[[ "$snapd_version" =~ ^"${ROCK_VERSION%-*}"([.+~]|$) ]]
+[[ "$snapd_version" =~ ^"${SNAP_VERSION%-*}"([.+~]|$) ]]
 
 docker exec "$name" snap wait system seed.loaded
 

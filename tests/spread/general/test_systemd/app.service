@@ -1,0 +1,8 @@
+[Service]
+ExecStart=sleep infinity
+ExecStop=touch /var/log/app-stopped
+Restart=always
+RestartSec=0
+
+[Install]
+WantedBy=multi-user.target
