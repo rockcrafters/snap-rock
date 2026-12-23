@@ -3,9 +3,6 @@ name: Build
 on:
   workflow_call:
     inputs:
-      rock:
-        required: true
-        type: string
       version:
         required: true
         type: string
@@ -30,11 +27,11 @@ jobs:
       - name: Pack the rock
         uses: canonical/craft-actions/rockcraft/pack@main
         with:
-          path: ${{ inputs.rock }}/${{ inputs.version }}
+          path: snap/${{ inputs.version }}
           verbosity: brief
 
       - name: Save rock as artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ inputs.rock }}_${{ inputs.version }}_${{ matrix.arch }}
-          path: ${{ inputs.rock }}/${{ inputs.version }}/${{ inputs.rock }}_${{ inputs.version }}_${{ matrix.arch }}.rock
+          name: snap_${{ inputs.version }}_${{ matrix.arch }}
+          path: snap/${{ inputs.version }}/snap_${{ inputs.version }}_${{ matrix.arch }}.rock

@@ -24,7 +24,7 @@ docker exec "$name" snap remove hello-world
 # container exits instead of pretending to be up
 name2=test_snap_tiers_none
 docker rm -f "$name2" &>/dev/null || true
-docker run -d --name "$name2" "$SNAP_IMAGE:latest" >/dev/null
+docker run -d --name "$name2" "$IMAGE_NAME:latest" >/dev/null
 sleep 25
 state=$(docker inspect "$name2" --format '{{.State.Status}}')
 docker logs "$name2" 2>&1 | grep -v '^$' || true

@@ -19,8 +19,6 @@ docker exec sysd nsx systemctl status       # the systemd inside
 docker rm -f sysd
 ```
 
-there is a second, smaller rock in here, `systemd`, with the same nested systemd and no snapd. see [the systemd rock](#the-systemd-rock).
-
 ## how it works
 
 systemd refuses to run unless it is pid 1 of its pid namespace, and pebble has to be pid 1 of the container. so the one pebble service, `nested-systemd`, starts systemd inside a nested pid+mount namespace:
@@ -63,28 +61,6 @@ apparmor, which decides how confined the snaps are:
 
 podman: the same caps and devices. kubernetes: `capabilities.add`, a fuse device plugin or `privileged: true`, memory-backed `emptyDir`s for `/run` and `/tmp`; pod security `baseline` will not admit it.
 
-## the systemd rock
-
-journald, dbus and whatever units you add. it is for running or testing packaged units in a container, and a starting point for rocks of software which needs systemd. if your app is happy under pebble alone, use pebble.
-
-it needs only the boot tier of the contract above, and no mount source. to add a unit, copy it in and enable it:
-
-```
-FROM systemd:259-26.04
-COPY app.service /etc/systemd/system/
-RUN systemctl enable app.service
-```
-
-```
-docker run -d --name app \
-  --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
-  --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
-  <your-image>
-docker exec app nsx systemctl status app
-```
-
-there is no `apt` in it, so for anything with dependencies copy the `chisel` and `systemd` parts, with `files/systemd/`, into a rockcraft.yaml of your own and add slices to the cut. `/bin/sh` is dash, there is no bash.
-
 ## what is in the image
 
 - ubuntu 26.04 chisel slices: `systemd` and the base userland are cut from the [`chore/26.04/fix-systemd`](https://github.com/lczyk/chisel-releases/tree/chore/26.04/fix-systemd) branch of chisel-releases, the rest from upstream. `systemd_core` (pid 1, journald, sysusers, tmpfiles, the targets a packaged unit names, pid 1 on the system bus) plus `systemd_detect-virt`, which snapd runs to choose fuse over loop devices and to skip udev rule reloads in a container. no logind, hostnamed, localed, timedated or networkd: nothing in the container needs them. then `dbus`, `libc-bin`, `base-files`, `base-passwd`, bash, dash, coreutils, grep, sed, tar, gzip, procps, util-linux, mount, libcap2-bin, squashfs-tools, apparmor, ca-certificates, tzdata.
@@ -105,14 +81,13 @@ there is no `apt` in it, so for anything with dependencies copy the `chisel` and
 ## developing
 
 ```
-make build              # rockcraft pack, both rocks (needs linux and rockcraft)
-make load run           # skopeo both into docker, run the snap rock with the full contract
+make build              # rockcraft pack (needs linux and rockcraft)
+make load run           # skopeo into docker, run with the full contract
 make shell              # bash inside the nested systemd
-make check              # both rocks carry the same systemd files
 make test               # needs docker, spread and ssh-keyscan, using the rock from make build
 ```
 
-tests are [spread](https://github.com/canonical/spread) tasks under `tests/spread/`. spread runs them in a privileged [spread-bread](https://github.com/lczyk/spread-bread) `bread-docker` container with the host's docker socket mounted, so every rock they start is a sibling container on the host. the backend is inline in `spread.yaml`. tests: `test_boot`, `test_stop`, `test_snap` (fuse), `test_loop_route`, `test_snap_service` (mosquitto), `test_tiers`, and `test_systemd` for the systemd rock.
+tests are [spread](https://github.com/canonical/spread) tasks under `tests/spread/`. spread runs them in a privileged [spread-bread](https://github.com/lczyk/spread-bread) `bread-docker` container with the host's docker socket mounted, so every rock they start is a sibling container on the host. the backend is inline in `spread.yaml`. tests: `test_boot`, `test_stop`, `test_snap` (fuse), `test_loop_route`, `test_snap_service` (mosquitto), `test_tiers`.
 
 ## layout
 
@@ -126,16 +101,11 @@ snap/2.78-26.04/
   rockcraft.yaml
   files/systemd/    usr/local/bin/{nested-systemd,nsx,systemd-ready}, journald drop-in
   files/snapd/      usr/local/bin/snap, snapd.service drop-in, snap mount drop-in,
-                    usr/lib/nested-systemd/boot.d/20-snapd (setcap, apparmor, fuse-or-loop)
+                    usr/lib/snap-rock/boot.d/20-snapd (setcap, apparmor, fuse-or-loop)
   slices/           snapd.yaml, fuse3.yaml, libfuse3-4.yaml: chisel slices not upstream yet
-systemd/259-26.04/
-  rockcraft.yaml
-  files/systemd/    a copy of the one above
 ```
 
-`nested-systemd` runs every executable in `/usr/lib/nested-systemd/boot.d/` before it unshares, so a part can prepare the container for its own component without the systemd part knowing about it.
-
-`files/systemd/` is in both rocks, since a managed rockcraft build only sees its own project dir. edit one, copy it to the other. `make check` fails when they differ, and `make build` and ci run it.
+`nested-systemd` runs every executable in `/usr/lib/snap-rock/boot.d/` before it unshares, so a part can prepare the container for its own component without the systemd part knowing about it.
 
 ## license
 

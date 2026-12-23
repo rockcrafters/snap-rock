@@ -1,7 +1,7 @@
 #!/bin/sh
 # pebble service: run systemd as pid 1 of a nested pid+mount namespace and
 # forward pebble's SIGTERM as SIGRTMIN+3 (systemd's clean-shutdown signal).
-# other parts hook into the boot via executables in /usr/lib/nested-systemd/boot.d.
+# other parts hook into the boot via executables in /usr/lib/snap-rock/boot.d.
 set -u
 
 # a writable cgroup2 tree in this container's cgroup namespace. docker mounts
@@ -14,7 +14,7 @@ mount -t cgroup2 -o rw,nsdelegate none /sys/fs/cgroup 2>/dev/null ||
 # let mounts made inside the nested namespace show up out here.
 mount --make-rshared / 2>/dev/null || true
 
-for hook in /usr/lib/nested-systemd/boot.d/*; do
+for hook in /usr/lib/snap-rock/boot.d/*; do
     [ -x "$hook" ] && "$hook"
 done
 

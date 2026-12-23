@@ -52,20 +52,17 @@ suites:
       SHARED_LIBRARIES: $SPREAD_PATH/tests/spread/lib
       PATH: $PATH:$SHARED_LIBRARIES
       TMPDIR: $SPREAD_PATH/tests/spread/tmp
-      SNAP_IMAGE: spread-test-snap
-      SNAP_VERSION: 2.78-26.04
-      SYSTEMD_IMAGE: spread-test-systemd
-      SYSTEMD_VERSION: 259-26.04
+      IMAGE_NAME: spread-test-snap
+      ROCK_VERSION: 2.78-26.04
 
     prepare: |
       apt-get update -q
       DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends skopeo
       arch="$(dpkg --print-architecture)"
-      skopeo --insecure-policy copy "oci-archive:$SPREAD_PATH/snap/$SNAP_VERSION/snap_${SNAP_VERSION}_$arch.rock" "docker-daemon:$SNAP_IMAGE:latest"
-      skopeo --insecure-policy copy "oci-archive:$SPREAD_PATH/systemd/$SYSTEMD_VERSION/systemd_${SYSTEMD_VERSION}_$arch.rock" "docker-daemon:$SYSTEMD_IMAGE:latest"
+      skopeo --insecure-policy copy "oci-archive:$SPREAD_PATH/snap/$ROCK_VERSION/snap_${ROCK_VERSION}_$arch.rock" "docker-daemon:$IMAGE_NAME:latest"
       mkdir -p "$TMPDIR"
 
     restore: |
-      docker image rm --force "$SNAP_IMAGE:latest" "$SYSTEMD_IMAGE:latest" || true
+      docker image rm --force "$IMAGE_NAME:latest" || true
 
 kill-timeout: 1h

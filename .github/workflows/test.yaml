@@ -3,10 +3,7 @@ name: Test
 on:
   workflow_call:
     inputs:
-      snap-version:
-        required: true
-        type: string
-      systemd-version:
+      version:
         required: true
         type: string
 
@@ -27,17 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Download the ${{ matrix.arch }} snap rock
+      - name: Download ${{ matrix.arch }} rock
         uses: actions/download-artifact@v8
         with:
-          name: snap_${{ inputs.snap-version }}_${{ matrix.arch }}
-          path: snap/${{ inputs.snap-version }}/
-
-      - name: Download the ${{ matrix.arch }} systemd rock
-        uses: actions/download-artifact@v8
-        with:
-          name: systemd_${{ inputs.systemd-version }}_${{ matrix.arch }}
-          path: systemd/${{ inputs.systemd-version }}/
+          name: snap_${{ inputs.version }}_${{ matrix.arch }}
+          path: snap/${{ inputs.version }}/
 
       - name: Install spread
         run: |
