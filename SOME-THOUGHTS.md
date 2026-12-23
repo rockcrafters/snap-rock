@@ -17,3 +17,13 @@ things i checked and did not find a problem with:
 - the new files are all ascii text, and the snapfuse helper is a plain shell script.
 
 not covered here, as asked: no docker, rockcraft or spread runs, so the slice cut itself is unverified.
+
+## set -e in the setup script
+
+the old boot hook (`boot.d/20-snapd`, now deleted) guarded every step that can fail in a container: `setcap ... || true`, `mount -t tmpfs ... 2>/dev/null || true` and `mknod ... 2>/dev/null || true`. the new `files/snapd/usr/lib/snap-rock/setup` runs under `set -eu` and drops most of those guards:
+
+- `setup:6` setcap is now fatal. it needs CAP_SETFCAP, which docker's default set has, so this only bites on a runtime that drops it.
+- `setup:25` the tmpfs over `/sys/module/apparmor` is unguarded, while the two `umount` / `mount` lines next to it keep `|| true`. it needs CAP_SYS_ADMIN, which the readme requires, so again only a misconfigured container hits it.
+- `setup:34` the `mknod` loop is unguarded. one failure stops the loop with the nodes below it made and the ones above missing, and snapd then mounts through a loop it can't open.
+
+the failure mode is the part that matters. `snap-rock.service` is only `Before=` the snapd units and nothing `Requires=` it, so a failed setup still lets snapd start, and the pebble check (`systemctl is-active default.target`) doesn't look at it either. the container comes up "ready" with apparmor unhidden or no loop nodes, and the only trace is a failed unit in `systemctl --failed`. the cheap fixes are `|| true` on setcap and the loop, and a `Requires=snap-rock.service` (or an `OnFailure=`) on the snapd units, so a broken prep shows up at boot rather than at the first `snap install`.
