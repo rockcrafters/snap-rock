@@ -113,4 +113,4 @@ the tests are [spread](https://github.com/canonical/spread) tasks. they run in a
 
 ## license
 
-systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), snapd is GPL-3.0. per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image. rockcraft's `license` key takes a single spdx id, so it is left unset.
+the code in this repo is [Apache-2.0](LICENSE). what is in the image keeps its own licence. systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), and snapd and pebble are GPL-3.0. per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image. rockcraft's `license` key takes a single spdx id, so it is left unset.
