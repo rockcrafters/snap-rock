@@ -11,6 +11,8 @@ DOCKER ?= docker
 IMAGE ?= snap:$(VERSION)
 # e.g. --destructive-mode when building inside a throwaway vm
 ROCKCRAFT_ARGS ?=
+# the release of github.com/moby/profiles which seccomp.json is from
+SECCOMP_TAG ?= seccomp/v0.3.0
 
 # macos reports arm64, linux reports aarch64
 UNAME_M := $(shell uname -m)
@@ -32,7 +34,7 @@ SRCS := $(shell find $(ROCK_DIR)/files $(ROCK_DIR)/slices -type f) \
 # the container flags, see the readme
 BOOT_FLAGS := --cap-add SYS_ADMIN
 RUN_FLAGS  := --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
-              --security-opt seccomp=unconfined
+              --security-opt seccomp=$(CURDIR)/seccomp.json
 FUSE_FLAGS := --device /dev/fuse
 AA_NS := snap-rock
 AA_NS_DIR := /sys/kernel/security/apparmor/policy/namespaces/$(AA_NS)
@@ -60,6 +62,14 @@ size:  ## Show the size of the packed rock
 .PHONY: clean
 clean:  ## Remove the packed rock
 	rm -f snap/*/*.rock
+
+# snap-confine needs pivot_root, which docker's own profile doesn't allow
+.PHONY: seccomp
+seccomp:  ## Refresh seccomp.json from docker's default profile (needs jq, SECCOMP_TAG=..)
+	profile=$$(curl -fsSL https://raw.githubusercontent.com/moby/profiles/$(SECCOMP_TAG)/seccomp/default.json) \
+		&& printf '%s\n' "$$profile" \
+		| jq --tab '(.syscalls[] | select(.includes.caps == ["CAP_SYS_ADMIN"]).names) |= (. + ["pivot_root"] | sort)' \
+		> seccomp.json
 
 ##@ run
 

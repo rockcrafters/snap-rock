@@ -4,7 +4,7 @@ set -eux
 # the container flags, see the readme
 BOOT_FLAGS=(--cap-add SYS_ADMIN)
 RUN_FLAGS=(--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE
-           --security-opt seccomp=unconfined)
+           --security-opt "seccomp=$SPREAD_PATH/seccomp.json")
 FUSE_FLAGS=(--device /dev/fuse)
 LOOP_FLAGS=(--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw')
 
