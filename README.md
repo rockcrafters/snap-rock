@@ -79,7 +79,6 @@ what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snap
 
 - `hostnamectl`, so `snap get system` fails without a key. with a key it works, apart from `system.hostname`.
 - `ssh-keygen`, so `snap changes` has an _"Initialize device"_ which failed. the store works without it.
-- `groupadd` and `useradd`, so snaps with a system user of their own (`snap_daemon`) don't install.
 - `strace` and `gdbserver`, for the options of `snap run` with those names.
 - udev and kmod. the container has the devices which the runtime gives it.
 
@@ -100,7 +99,7 @@ make shell              # sh in the running rock
 make test               # needs docker, spread and ssh-keyscan, using the rock from make build
 ```
 
-`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and the build copies them over its checkout before cutting. it fails once chisel-releases has a file of the same name, so that we know to drop ours.
+`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and the build copies them over its checkout before cutting. it also patches in slices for `groupadd` and `groupdel`, which upstream only has in `passwd_bins`. it fails once chisel-releases has any of these, so that we know to drop ours.
 
 the tests are [spread](https://github.com/canonical/spread) tasks. they run in a privileged [spread-bread](https://github.com/lczyk/spread-bread) container with the docker socket of the host, so every rock they start is a container on the host. they install snaps from the store.
 
