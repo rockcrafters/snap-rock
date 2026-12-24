@@ -6,7 +6,7 @@
 bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid 1, a real systemd (259) under it and the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel slices. it is for test hosts and ci which need to `snap install` things, not a general application base.
 
 ```
-docker run -d --name snaps --tmpfs /run \
+docker run -d --name snaps \
   --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --device /dev/fuse \
@@ -25,7 +25,7 @@ on an ubuntu host the snap only runs with an apparmor namespace, see below.
 
 what for | flags
 ---|---
-booting, and installing snaps | `--tmpfs /run --cap-add SYS_ADMIN`, and an apparmor option from the next table
+booting, and installing snaps | `--cap-add SYS_ADMIN`, and an apparmor option from the next table
 mounting snaps, either | `--device /dev/fuse`
 or | `--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw'`
 running snaps | `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=unconfined`
@@ -54,11 +54,11 @@ podman takes the same flags, with some limits (tried with rootful podman 5.7):
 - on a host with snapd, snaps install but don't run, for the same reason.
 - it needs `/dev/fuse`. it sets `$container`, and snapd's systemd generator then turns every snap mount into a fuse one, so snaps don't install with loop devices.
 
-kubernetes should take the same capabilities and devices (untested). it needs an `emptyDir` with `medium: Memory` on `/run`, and a device plugin or `privileged: true` for the devices. pod security `baseline` doesn't admit any of this.
+kubernetes should take the same capabilities and devices (untested). it needs a device plugin or `privileged: true` for the devices. pod security `baseline` doesn't admit any of this.
 
 ## how it works
 
-pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](snap/2.78-26.04/files/pebble-shim/pebble-shim.c) into it, which tells it that it is. apart from that systemd is a normal child of pebble. the shim is the one from systemd-rock:
+pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](https://github.com/rockcrafters/systemd-rock/blob/r1/systemd/259-26.04/files/pebble-shim/pebble-shim.c) into it, which tells it that it is. apart from that systemd is a normal child of pebble. the shim, the services and the check are from [systemd-rock](https://github.com/rockcrafters/systemd-rock):
 
 ```
 pebble (pid 1)
@@ -72,9 +72,9 @@ pebble (pid 1)
 - the container exits when systemd does, with 10 or 1 if it failed. a systemd which hangs only fails the check.
 - `docker exec <c> pebble logs journal` has the journal. `docker logs` only has pebble's own lines, unless the container is started with `--verbose` after the image name.
 
-what snapd needs on top of that is in [`files/snapd`](snap/2.78-26.04/files/snapd):
+what snapd needs on top of that is in [`files/snap`](snap/2.78-26.04/files/snap):
 
-- `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snapd/usr/lib/snap-rock/setup) before anything of snapd starts, and nothing does if it fails. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
+- `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snap/usr/lib/snap-rock/setup) before anything of snapd starts, and nothing does if it fails. it hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
 - `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the snapd from the store, which gets installed but isn't used.
 - `mount.fuse.snapfuse` adds `nosuid` to the mounts of snaps. without it nothing on them can be executed on some kernels, e.g. the one of docker desktop.
 
@@ -101,6 +101,11 @@ make load run           # skopeo into docker, run it with all the flags
 make shell              # sh in the running rock
 make test               # needs docker, spread and ssh-keyscan, using the rock from make build
 ```
+
+the rock has the parts of systemd-rock, plus one for `snap`:
+
+- `systemd`, the services and the check are copies of the ones there. `pebble-shim` is built from its repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
+- chisel writes a manifest for each part with slices, and an image has one, so [`merge-manifests.jq`](snap/2.78-26.04/merge-manifests.jq) merges them. the build fails if they don't agree on a package or a file.
 
 `snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and the build copies them over its checkout before cutting. it also patches in slices for `groupadd` and `groupdel`, which upstream only has in `passwd_bins`. it fails once chisel-releases has any of these, so that we know to drop ours.
 
