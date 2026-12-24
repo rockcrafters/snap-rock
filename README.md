@@ -48,10 +48,13 @@ apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN`
 
 in devmode the container is all there is between a snap and the host, and a container with `SYS_ADMIN` and no apparmor is as good as root on the host. only run snaps in it which you would run there.
 
-podman and kubernetes should take the same capabilities and devices (untested):
+podman takes the same flags, with some limits (tried with rootful podman 5.7):
 
-- podman needs `/dev/fuse`. it sets `$container`, and snapd's systemd generator then turns every snap mount into a fuse one.
-- kubernetes needs an `emptyDir` with `medium: Memory` on `/run`, and a device plugin or `privileged: true` for the devices. pod security `baseline` doesn't admit any of this.
+- snaps are always in devmode, since it refuses an apparmor namespace with _"specified but not loaded"_.
+- on a host with snapd, snaps install but don't run, for the same reason.
+- it needs `/dev/fuse`. it sets `$container`, and snapd's systemd generator then turns every snap mount into a fuse one, so snaps don't install with loop devices.
+
+kubernetes should take the same capabilities and devices (untested). it needs an `emptyDir` with `medium: Memory` on `/run`, and a device plugin or `privileged: true` for the devices. pod security `baseline` doesn't admit any of this.
 
 ## how it works
 
