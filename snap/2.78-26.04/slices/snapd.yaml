@@ -63,7 +63,13 @@ slices:
       ca-certificates_data:
       dash_bins:
       gzip_bins:
+      # looks up the system users which snaps ask for
+      libc-bin_getent:
       libc6_libs:
+      # and creates them
+      passwd_groupadd:
+      passwd_groupdel:
+      passwd_useradd:
       snapd_bins:
       snapd_confine:
       squashfs-tools_bins:

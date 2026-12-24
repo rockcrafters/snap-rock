@@ -60,6 +60,8 @@ parts:
     source-type: git
     source-branch: ubuntu-26.04
     source-depth: 1
+    build-packages:
+      - patch
     override-build: |
       for definition in "${CRAFT_PROJECT_DIR}"/slices/*.yaml; do
         name="$(basename "${definition}")"
@@ -69,6 +71,9 @@ parts:
         fi
         cp "${definition}" slices/
       done
+      # slices for groupadd and groupdel, without the rest of passwd. it doesn't
+      # apply any more once chisel-releases has them
+      patch -p1 --forward < "${CRAFT_PROJECT_DIR}/slices/passwd.patch"
 
       slices=(
         base-files_base
@@ -81,10 +86,9 @@ parts:
         snapd_fuse
         # snapd asks it whether to use fuse, and whether there is udev
         systemd_detect-virt
-        # snapd also runs cp, sync, mount and getent, and runuser for snapshots
-        # of what a user has in ~/snap
+        # snapd also runs cp, sync and mount, and runuser for snapshots of what a
+        # user has in ~/snap
         coreutils_bins
-        libc-bin_getent
         mount_bins
         util-linux_su-support
         # for files/snapd/usr/lib/snap-rock/setup

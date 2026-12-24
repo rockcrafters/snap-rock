@@ -48,5 +48,9 @@ docker exec "$name" test ! -e /snap/hello-world
 # REGRESSION: a drop-in with nosuid for all snap mounts broke the bind mounts of
 # snap try
 docker exec "$name" unsquashfs -q -n -d /root/hello /root/hello.snap
+# snapd creates the system user which a snap asks for
+docker exec "$name" sh -c 'printf "system-usernames:\n  snap_daemon: shared\n" >> /root/hello/meta/snap.yaml'
 docker exec "$name" snap try /root/hello
 docker exec "$name" snap run hello-world | grep -q 'Hello World!'
+docker exec "$name" getent passwd snap_daemon
+docker exec "$name" getent group snap_daemon
