@@ -9,6 +9,7 @@ help:  ## Show this help
 VERSION ?= 2.78-26.04
 DOCKER ?= docker
 IMAGE ?= snap:$(VERSION)
+NAME ?= snap-rock
 # e.g. --destructive-mode when building inside a throwaway vm
 ROCKCRAFT_ARGS ?=
 # the release of github.com/moby/profiles which seccomp.json is from
@@ -36,7 +37,8 @@ BOOT_FLAGS := --cap-add SYS_ADMIN
 RUN_FLAGS  := --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
               --security-opt seccomp=$(CURDIR)/seccomp.json
 FUSE_FLAGS := --device /dev/fuse
-AA_NS := snap-rock
+# one for each container, since they can't share it
+AA_NS := $(NAME)
 AA_NS_DIR := /sys/kernel/security/apparmor/policy/namespaces/$(AA_NS)
 # decided when the recipe runs, so `make aa-ns run` works in one go
 AA_FLAGS = $$(if [ -d $(AA_NS_DIR) ]; then \
@@ -78,23 +80,23 @@ load: $(ROCK)  ## Load the rock into the local docker daemon
 	skopeo --insecure-policy copy oci-archive:$(ROCK) docker-daemon:$(IMAGE)
 
 .PHONY: aa-ns
-aa-ns:  ## Create the apparmor namespace for strict confinement (needs root)
+aa-ns:  ## Create the apparmor namespace of NAME, for strict confinement (needs root)
 	mount -t securityfs securityfs /sys/kernel/security 2>/dev/null || true
 	mkdir -p $(AA_NS_DIR)
 
 .PHONY: run
-run:  ## Run the loaded rock, and wait for snapd
-	$(DOCKER) rm -f snap-rock 2>/dev/null || true
-	$(DOCKER) run -d --name snap-rock $(BOOT_FLAGS) $(RUN_FLAGS) $(AA_FLAGS) $(FUSE_FLAGS) $(IMAGE)
-	$(DOCKER) exec snap-rock snap wait system seed.loaded
+run:  ## Run the loaded rock as NAME, and wait for snapd
+	$(DOCKER) rm -f $(NAME) 2>/dev/null || true
+	$(DOCKER) run -d --name $(NAME) $(BOOT_FLAGS) $(RUN_FLAGS) $(AA_FLAGS) $(FUSE_FLAGS) $(IMAGE)
+	$(DOCKER) exec $(NAME) snap wait system seed.loaded
 
 .PHONY: shell
 shell:  ## Open a shell in the running rock
-	$(DOCKER) exec -it snap-rock sh
+	$(DOCKER) exec -it $(NAME) sh
 
 .PHONY: stop
 stop:  ## Stop and remove the running rock
-	$(DOCKER) rm -f snap-rock
+	$(DOCKER) rm -f $(NAME)
 
 ##@ test
 
