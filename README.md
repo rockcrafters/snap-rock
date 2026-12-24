@@ -8,7 +8,7 @@ bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid
 ```
 docker run -d --name snaps \
   --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt seccomp=seccomp.json --security-opt apparmor=unconfined \
   --device /dev/fuse \
   snap:2.78-26.04
 docker exec snaps snap wait system seed.loaded
@@ -28,10 +28,10 @@ what for | flags
 booting, and installing snaps | `--cap-add SYS_ADMIN`, and an apparmor option from the next table
 mounting snaps, either | `--device /dev/fuse`
 or | `--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw'`
-running snaps | `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=unconfined`
+running snaps | `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=seccomp.json`
 
 - without `/dev/fuse` the rock creates nodes for `/dev/loop0` to `63`, and snaps are mounted by the kernel. loop devices are shared with the host and its other containers.
-- `seccomp=unconfined` is the blunt form. docker's default profile with `pivot_root` allowed should be enough (untested).
+- [`seccomp.json`](seccomp.json) is a file in this repo, docker's default profile with `pivot_root` allowed. snaps don't run without that. `seccomp=unconfined` works too, but allows everything.
 
 apparmor decides how confined the snaps are:
 
@@ -43,8 +43,8 @@ apparmor | `--security-opt apparmor=:<namespace>:unconfined` | devmode
 apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN` | **strict**
 
 - on a host with snapd, e.g. most ubuntu ones, `apparmor=unconfined` lets snaps install but not run, since the host's profile for `snap-confine` applies to the one in the container too.
-- the namespace has to exist on the host. `make aa-ns` creates one called `snap-rock`, which is `mkdir /sys/kernel/security/apparmor/policy/namespaces/snap-rock`.
-- give each container a namespace of its own. a devmode container breaks the strict ones it shares one with.
+- the namespace has to exist on the host. `mkdir /sys/kernel/security/apparmor/policy/namespaces/<namespace>` creates one, and `make aa-ns` does that for the container of `make run`.
+- give each container a namespace of its own. a devmode container breaks the strict ones it shares one with, and can't run snaps in one which a strict container has used. `rmdir` the namespace and create it again to start over.
 
 in devmode the container is all there is between a snap and the host, and a container with `SYS_ADMIN` and no apparmor is as good as root on the host. only run snaps in it which you would run there.
 
@@ -58,7 +58,7 @@ kubernetes should take the same capabilities and devices (untested). it needs a 
 
 ## how it works
 
-pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](https://github.com/rockcrafters/systemd-rock/blob/r1/systemd/259-26.04/files/pebble-shim/pebble-shim.c) into it, which tells it that it is. apart from that systemd is a normal child of pebble. the shim, the services and the check are from [systemd-rock](https://github.com/rockcrafters/systemd-rock):
+pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](https://github.com/rockcrafters/systemd-rock/blob/main/systemd/259-26.04/files/pebble-shim/pebble-shim.c) into it, which tells it that it is. apart from that systemd is a normal child of pebble. the shim, the services and the check are from [systemd-rock](https://github.com/rockcrafters/systemd-rock):
 
 ```
 pebble (pid 1)
@@ -98,8 +98,10 @@ what snapd needs on top of that is in [`files/snap`](snap/2.78-26.04/files/snap)
 ```
 make build              # rockcraft pack (needs linux and rockcraft)
 make load run           # skopeo into docker, run it with all the flags
+make aa-ns run          # the same with strict confinement (needs root). NAME=<name> for a second one
 make shell              # sh in the running rock
 make test               # needs docker, spread and ssh-keyscan, using the rock from make build
+make seccomp            # refresh seccomp.json from docker's default profile
 ```
 
 the rock has the parts of systemd-rock, plus one for `snap`:
