@@ -2,7 +2,7 @@
 set -eux
 
 # the container flags, see the readme
-BOOT_FLAGS=(--tmpfs /run --cap-add SYS_ADMIN)
+BOOT_FLAGS=(--cap-add SYS_ADMIN)
 RUN_FLAGS=(--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE
            --security-opt seccomp=unconfined)
 FUSE_FLAGS=(--device /dev/fuse)
