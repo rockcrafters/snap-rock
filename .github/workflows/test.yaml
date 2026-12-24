@@ -24,7 +24,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Download ${{ matrix.arch }} rock
+      - name: Download the ${{ matrix.arch }} snap rock
         uses: actions/download-artifact@v8
         with:
           name: snap_${{ inputs.version }}_${{ matrix.arch }}

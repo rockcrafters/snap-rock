@@ -20,6 +20,7 @@ jobs:
   build:
     uses: ./.github/workflows/build.yaml
     with:
+      rock: snap
       version: '2.78-26.04'
 
   test:
