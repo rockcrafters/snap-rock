@@ -25,7 +25,8 @@ endif
 SPREAD_FILTER ?= docker:ubuntu-26.04-$(NATIVE_ARCH)
 
 ROCK := snap/$(VERSION)/snap_$(VERSION)_$(NATIVE_ARCH).rock
-SRCS := $(shell find snap/$(VERSION)/files snap/$(VERSION)/slices -type f) snap/$(VERSION)/rockcraft.yaml
+SRCS := $(shell find snap/$(VERSION)/files snap/$(VERSION)/slices -type f) \
+        snap/$(VERSION)/merge-manifests.jq snap/$(VERSION)/rockcraft.yaml
 
 # the container flags, see the readme
 BOOT_FLAGS := --tmpfs /run --cap-add SYS_ADMIN
@@ -44,11 +45,12 @@ AA_FLAGS = $$(if [ -d $(AA_NS_DIR) ]; then \
 .PHONY: build
 build: $(ROCK)  ## Pack the rock for the native arch
 
-# rockcraft does not see edits under slices/, so the chisel part is cleaned
+# rockcraft does not see edits under files/ and slices/, so the snap part is
+# cleaned, and the systemd one since both have to come from the same archive
 $(ROCK): $(SRCS) makefile
 	@[ "$$(uname -s)" = Linux ] || { \
 		echo "packing needs linux: rockcraft is linux-only" >&2 ; exit 1 ; }
-	cd snap/$(VERSION) && rockcraft clean $(ROCKCRAFT_ARGS) chisel && rockcraft pack $(ROCKCRAFT_ARGS)
+	cd snap/$(VERSION) && rockcraft clean $(ROCKCRAFT_ARGS) systemd snap && rockcraft pack $(ROCKCRAFT_ARGS)
 
 .PHONY: size
 size:  ## Show the size of the packed rock

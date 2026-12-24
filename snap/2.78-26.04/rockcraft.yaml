@@ -52,16 +52,48 @@ checks:
       command: systemctl is-active default.target
 
 parts:
-  # every slice in the image, in one cut. stage-slices can't cut the ones in
+  # as in systemd-rock
+  systemd:
+    plugin: nil
+    stage-slices:
+      - base-files_base
+      - base-files_chisel
+      - base-files_release-info
+      - base-passwd_data
+      - dbus_services
+      - systemd_core
+    # empty, not missing: a missing one makes it a first boot, on which systemd
+    # enables every unit it finds
+    override-build: |
+      : > "${CRAFT_PART_INSTALL}/etc/machine-id"
+    # rockcraft copies it from the build machine, since a symlink points at it
+    stage:
+      - -etc/environment
+
+  # lets systemd run as a child of pebble
+  pebble-shim:
+    plugin: make
+    source: https://github.com/rockcrafters/systemd-rock.git
+    source-type: git
+    source-tag: r1
+    source-subdir: systemd/259-26.04/files/pebble-shim
+    build-packages:
+      - gcc
+      - libc6-dev
+
+  # snapd, and what it needs from a container. stage-slices can't cut the ones in
   # slices/, which are not in chisel-releases yet
-  chisel:
+  snap:
+    after: [systemd]
     plugin: nil
     source: https://github.com/canonical/chisel-releases.git
     source-type: git
     source-branch: ubuntu-26.04
     source-depth: 1
     build-packages:
+      - jq
       - patch
+      - zstd
     override-build: |
       for definition in "${CRAFT_PROJECT_DIR}"/slices/*.yaml; do
         name="$(basename "${definition}")"
@@ -76,12 +108,8 @@ parts:
       patch -p1 --forward < "${CRAFT_PROJECT_DIR}/slices/passwd.patch"
 
       slices=(
-        base-files_base
+        # for the manifest
         base-files_chisel
-        base-files_release-info
-        base-passwd_data
-        dbus_services
-        systemd_core
         snapd_daemon
         snapd_fuse
         # snapd asks it whether to use fuse, and whether there is udev
@@ -91,7 +119,7 @@ parts:
         coreutils_bins
         mount_bins
         util-linux_su-support
-        # for files/snapd/usr/lib/snap-rock/setup
+        # for files/snap/usr/lib/snap-rock/setup
         dash_bins
         grep_bins
         libcap2-bin_bins
@@ -99,34 +127,30 @@ parts:
       chisel cut --release ./ --arch "${CRAFT_ARCH_BUILD_FOR}" \
         --root "${CRAFT_PART_INSTALL}" "${slices[@]}"
       cd "${CRAFT_PART_INSTALL}"
+      # rockcraft makes the links of the systemd part relative, and these are not,
+      # so they would clash
+      find . -type l | while read -r link; do
+        [ ! -L "${CRAFT_STAGE}/${link}" ] || rm "${link:?}"
+      done
 
-      # empty, not missing: a missing one makes it a first boot, on which systemd
-      # enables every unit it finds
-      : > etc/machine-id
+      cp -r --no-preserve=ownership "${CRAFT_PROJECT_DIR}/files/snap/." .
 
       # snap-confine bind mounts it into every snap
       mkdir -p usr/src
 
       systemctl --root=. enable snapd.socket snapd.service \
         snapd.seeded.service snapd.apparmor.service
-
-  # what snapd needs from a container
-  snapd:
-    plugin: dump
-    source: files/snapd
-    source-type: local
-    permissions:
-      - owner: 0
-        group: 0
-
-  # lets systemd run as a child of pebble. same as in systemd-rock
-  pebble-shim:
-    plugin: make
-    source: files/pebble-shim
-    source-type: local
-    build-packages:
-      - gcc
-      - libc6-dev
+    # chisel writes a manifest for each of its cuts, and an image has one
+    stage:
+      - -var/lib/chisel/manifest.wall
+    override-stage: |
+      craftctl default
+      set -o pipefail
+      wall=var/lib/chisel/manifest.wall
+      zstd -dcq "${CRAFT_STAGE}/${wall}" "${CRAFT_PART_INSTALL}/${wall}" \
+        | jq -rs -f "${CRAFT_PROJECT_DIR}/merge-manifests.jq" \
+        | zstd -q -o "${CRAFT_STAGE}/${wall}.new"
+      mv "${CRAFT_STAGE}/${wall}.new" "${CRAFT_STAGE}/${wall}"
 
   deb-security-manifest:
     plugin: make
