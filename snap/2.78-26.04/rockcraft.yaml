@@ -75,7 +75,7 @@ parts:
     plugin: make
     source: https://github.com/rockcrafters/systemd-rock.git
     source-type: git
-    source-tag: r1
+    source-tag: r2
     source-subdir: systemd/259-26.04/files/pebble-shim
     build-packages:
       - gcc

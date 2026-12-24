@@ -24,9 +24,10 @@ endif
 
 SPREAD_FILTER ?= docker:ubuntu-26.04-$(NATIVE_ARCH)
 
-ROCK := snap/$(VERSION)/snap_$(VERSION)_$(NATIVE_ARCH).rock
-SRCS := $(shell find snap/$(VERSION)/files snap/$(VERSION)/slices -type f) \
-        snap/$(VERSION)/merge-manifests.jq snap/$(VERSION)/rockcraft.yaml
+ROCK_DIR := snap/$(VERSION)
+ROCK := $(ROCK_DIR)/snap_$(VERSION)_$(NATIVE_ARCH).rock
+SRCS := $(shell find $(ROCK_DIR)/files $(ROCK_DIR)/slices -type f) \
+        $(ROCK_DIR)/merge-manifests.jq $(ROCK_DIR)/rockcraft.yaml
 
 # the container flags, see the readme
 BOOT_FLAGS := --cap-add SYS_ADMIN
@@ -50,20 +51,20 @@ build: $(ROCK)  ## Pack the rock for the native arch
 $(ROCK): $(SRCS) makefile
 	@[ "$$(uname -s)" = Linux ] || { \
 		echo "packing needs linux: rockcraft is linux-only" >&2 ; exit 1 ; }
-	cd snap/$(VERSION) && rockcraft clean $(ROCKCRAFT_ARGS) systemd snap && rockcraft pack $(ROCKCRAFT_ARGS)
+	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) systemd snap && rockcraft pack $(ROCKCRAFT_ARGS)
 
 .PHONY: size
 size:  ## Show the size of the packed rock
 	@du -h $(ROCK)
 
 .PHONY: clean
-clean:  ## Remove the packed rocks
+clean:  ## Remove the packed rock
 	rm -f snap/*/*.rock
 
 ##@ run
 
 .PHONY: load
-load: $(ROCK)  ## Load the rock into the local docker daemon as IMAGE
+load: $(ROCK)  ## Load the rock into the local docker daemon
 	skopeo --insecure-policy copy oci-archive:$(ROCK) docker-daemon:$(IMAGE)
 
 .PHONY: aa-ns
