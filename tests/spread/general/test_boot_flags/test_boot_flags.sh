@@ -4,7 +4,7 @@
 
 source common.sh
 
-name=$(launch_rock boot "${BOOT_FLAGS[@]}" "${FUSE_FLAGS[@]}")
+name=$(launch_rock boot_flags "${BOOT_FLAGS[@]}" "${FUSE_FLAGS[@]}")
 trap 'dump_and_remove "$name"' EXIT
 
 wait_ready "$name"

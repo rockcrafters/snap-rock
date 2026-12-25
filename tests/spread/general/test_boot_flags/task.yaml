@@ -1,2 +1,2 @@
 summary: with the fewest flags snapd is up and seeded, and installs snaps
-execute: bash -ex test_boot.sh
+execute: bash -exu test_boot_flags.sh

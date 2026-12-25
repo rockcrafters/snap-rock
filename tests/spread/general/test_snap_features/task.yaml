@@ -1,2 +1,2 @@
 summary: a snap with a base, a layout, a hook, an interface, a timer and a socket, and a classic snap
-execute: bash -ex test_snap_features.sh
+execute: bash -exu test_snap_features.sh

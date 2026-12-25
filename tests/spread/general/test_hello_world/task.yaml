@@ -1,2 +1,2 @@
 summary: install, run, refresh, try and remove a snap (fuse)
-execute: bash -ex test_snap.sh
+execute: bash -exu test_hello_world.sh

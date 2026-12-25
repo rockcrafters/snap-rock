@@ -3,12 +3,12 @@
 
 source common.sh
 
-name=$(launch_rock snap "${BOOT_FLAGS[@]}" "${RUN_FLAGS[@]}" "${FUSE_FLAGS[@]}")
+name=$(launch_rock hello_world "${BOOT_FLAGS[@]}" "${RUN_FLAGS[@]}" "${FUSE_FLAGS[@]}")
 trap 'dump_and_remove "$name"' EXIT
 wait_ready "$name"
 
 # REGRESSION: snapd.apparmor.service only starts in a container with MAC_ADMIN,
-# so test_boot did not see it fail on a missing binary
+# so test_boot_flags did not see it fail on a missing binary
 assert_no_failed_units "$name"
 
 docker exec "$name" snap install hello-world

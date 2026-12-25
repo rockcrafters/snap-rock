@@ -1,2 +1,2 @@
 summary: a snap with a daemon runs as a systemd service, stops cleanly and comes back
-execute: bash -ex test_snap_service.sh
+execute: bash -exu test_snap_service.sh
