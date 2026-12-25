@@ -25,6 +25,12 @@ docker exec "$name" snap services mosquitto | grep -E '^mosquitto\.mosquitto +en
 docker exec "$name" snap start mosquitto
 docker exec "$name" snap services mosquitto | grep -E '^mosquitto\.mosquitto +enabled +active'
 
+# the memory limit of a quota group reaches the cgroup, and doesn't go away with
+# a restart of the container
+docker exec "$name" snap set-quota limited --memory=128MB mosquitto
+quota=/sys/fs/cgroup/snap.limited.slice/memory.max
+[ "$(docker exec "$name" cat "$quota")" = 128000000 ]
+
 # stopping the container is a shutdown, well within the grace period
 start=$SECONDS
 docker stop -t 30 "$name"
@@ -37,6 +43,7 @@ docker start "$name"
 wait_ready "$name"
 assert_no_failed_units "$name"
 docker exec "$name" systemctl is-active "$unit"
+[ "$(docker exec "$name" cat "$quota")" = 128000000 ]
 docker exec "$name" mount | grep '/snap/mosquitto/' | grep 'fuse.snapfuse' | grep -q 'nosuid'
 
 docker exec "$name" snap remove mosquitto

@@ -1,0 +1,2 @@
+summary: the chisel snap cuts a root filesystem which works
+execute: bash -ex test_chisel.sh

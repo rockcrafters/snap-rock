@@ -30,10 +30,13 @@ else
     [ "$confinement" = partial ]
 fi
 
-# a new revision, from a file. running the snap has to pick up its mount
+# a new revision, from a file, and back. running the snap has to pick up its mount
+from_store=$(docker exec "$name" readlink /snap/hello-world/current)
 docker exec "$name" sh -c 'cp /var/lib/snapd/snaps/hello-world_*.snap /root/hello.snap'
 docker exec "$name" snap install --dangerous /root/hello.snap
 [ "$(docker exec "$name" snap run --shell hello-world -c 'echo $SNAP')" = /snap/hello-world/x1 ]
+docker exec "$name" snap revert hello-world
+[ "$(docker exec "$name" snap run --shell hello-world -c 'echo $SNAP')" = "/snap/hello-world/$from_store" ]
 
 # removing takes a snapshot, which needs tar and gzip
 docker exec "$name" snap remove hello-world

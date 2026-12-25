@@ -1,0 +1,26 @@
+name: demo
+version: '1'
+summary: uses what the snaps from the store in the other tests don't
+description: see test_snap_features.sh
+base: core24
+confinement: strict
+
+layout:
+  /usr/share/demo:
+    bind: $SNAP/share
+
+apps:
+  demo:
+    command: bin/run
+    plugs: [hardware-observe]
+  tick:
+    command: bin/run echo ticked
+    daemon: oneshot
+    timer: 00:00-24:00
+  web:
+    command: bin/run sleep infinity
+    daemon: simple
+    plugs: [network-bind]
+    sockets:
+      web:
+        listen-stream: $SNAP_COMMON/web.sock
