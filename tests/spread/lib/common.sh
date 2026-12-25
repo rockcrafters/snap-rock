@@ -57,7 +57,8 @@ function wait_logged() {
 }
 
 function assert_no_failed_units() {
-    [ -z "$(docker exec "$1" systemctl --failed --no-pager --plain --no-legend)" ]
+    local failed
+    failed=$(docker exec "$1" systemctl --failed --no-pager --plain --no-legend) && [ -z "$failed" ]
 }
 
 function dump_and_remove() {
