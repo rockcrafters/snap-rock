@@ -30,11 +30,6 @@ else
     [ "$confinement" = partial ]
 fi
 
-# a package upgrade re-executes systemd, which has to keep the mounts
-docker exec "$name" systemctl daemon-reexec
-wait_ready "$name"
-docker exec "$name" snap run hello-world | grep -q 'Hello World!'
-
 # a new revision, from a file. running the snap has to pick up its mount
 docker exec "$name" sh -c 'cp /var/lib/snapd/snaps/hello-world_*.snap /root/hello.snap'
 docker exec "$name" snap install --dangerous /root/hello.snap

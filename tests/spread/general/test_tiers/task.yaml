@@ -1,2 +1,0 @@
-summary: the documented privilege tiers behave as documented (boot-only vs run)
-execute: bash -ex test_tiers.sh

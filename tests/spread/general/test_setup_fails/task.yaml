@@ -1,0 +1,2 @@
+summary: nothing of snapd starts if the rock can't prepare the container for it
+execute: bash -ex test_setup_fails.sh
