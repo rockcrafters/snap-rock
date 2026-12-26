@@ -7,18 +7,20 @@
 bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid 1, a real systemd (259) under it and the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel slices. it is for test hosts and ci which need to `snap install` things, not a general application base.
 
 ```
+sudo mkdir /sys/kernel/security/apparmor/policy/namespaces/snaps
 docker run -d --name snaps \
   --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE \
-  --security-opt seccomp=seccomp.json --security-opt apparmor=unconfined \
+  --cap-add MAC_ADMIN --security-opt apparmor=:snaps:unconfined \
+  --security-opt seccomp=seccomp.json \
   --device /dev/fuse \
-  snap:2.78-26.04
+  ghcr.io/rockcrafters/snap-rock/snap:2.78-26.04
 docker exec snaps snap wait system seed.loaded
 docker exec snaps snap install hello-world
 docker exec snaps hello-world
 docker stop -t 30 snaps
 ```
 
-on an ubuntu host the snap only runs with an apparmor namespace, see below.
+this is for a linux host with apparmor, e.g. ubuntu, and takes [`seccomp.json`](seccomp.json) from this repo. on a host without apparmor, e.g. docker desktop, leave out the `mkdir` and the line with the two apparmor flags.
 
 `snap`, `systemctl` and `journalctl` work from `docker exec` as they do on a host. snaps, their data and the journal survive a restart of the container. the container needs network, since snaps come from the store, most of them along with a base and the snapd snap.
 
@@ -38,11 +40,13 @@ apparmor decides how confined the snaps are:
 
 host | flags | snaps
 ---|---|---
-no apparmor, e.g. docker desktop | `--security-opt apparmor=unconfined`, or nothing | devmode
-apparmor, but no snapd | `--security-opt apparmor=unconfined` | devmode
-apparmor | `--security-opt apparmor=:<namespace>:unconfined` | devmode
 apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN` | **strict**
+apparmor | `--security-opt apparmor=:<namespace>:unconfined` | devmode
+apparmor, but no snapd | `--security-opt apparmor=unconfined` | devmode
+no apparmor, e.g. docker desktop | `--security-opt apparmor=unconfined`, or nothing | devmode
 
+- `MAC_ADMIN` lets snapd load its apparmor profiles into the namespace. mac stands for mandatory access control.
+- strict also needs a kernel with every apparmor feature which snapd asks for, as ubuntu's has. `snap debug confinement` in the container prints `strict`, or `partial` for devmode.
 - on a host with snapd, e.g. most ubuntu hosts, `apparmor=unconfined` lets snaps install but not run, since the host's `snap-confine` profile applies inside the container too.
 - the namespace has to exist on the host. create one with `mkdir /sys/kernel/security/apparmor/policy/namespaces/<namespace>`. `make aa-ns` does that for the container of `make run`.
 - give each container its own namespace. a devmode container breaks the strict containers which share its namespace, and can't run snaps in a namespace which a strict container has used. `rmdir` the namespace and create it again to start over.
@@ -55,7 +59,7 @@ in devmode the container is all there is between a snap and the host, and a cont
 - `--privileged` is also the simple way to give a snap more than the flags in the first table. the `docker` snap needs `NET_ADMIN` for its nat rules, syscalls which `seccomp.json` doesn't allow, and a volume for its data, since overlay can't be mounted on the container's overlay:
 
 ```
-docker run -d --privileged -v /var/snap/docker/common/var-lib-docker snap:2.78-26.04
+docker run -d --privileged -v /var/snap/docker/common/var-lib-docker ghcr.io/rockcrafters/snap-rock/snap:2.78-26.04
 ```
 
 podman takes the same flags, with some limits (tried with rootful podman 5.7):
@@ -103,7 +107,7 @@ make seccomp            # refresh seccomp.json from docker's default profile
 
 the rock has the parts of systemd-rock, plus `local-slices` and `snap`:
 
-- `systemd`, the services and the check are copied from systemd-rock. `pebble-shim` is built from the systemd-rock repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
+- `systemd`, the services and the check are copied from systemd-rock. `pid2-shim` is built from the systemd-rock repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
 - chisel writes a manifest for each part with slices, but an image has only one, so [`merge-manifests.jq`](snap/2.78-26.04/merge-manifests.jq) merges them. the build fails if the manifests disagree on a package or a file.
 
 ## license
