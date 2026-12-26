@@ -55,11 +55,19 @@ in devmode the container is all there is between a snap and the host, and a cont
 
 [that's a lot of flags!](https://www.royalroad.com/fiction/76463/mage-tank/chapter/1394273/2-stats#:~:text=That’s%20a%20Lot%20of%20Stats%21). `--privileged` replaces all of them, with every capability and device of the host, and no seccomp or apparmor profile. it is the least safe option, since nothing is left between a snap and the host.
 
-- on a host with apparmor and snapd, snaps still install but don't run. an apparmor namespace next to `--privileged` only helps processes which the container starts itself, e.g. snap services. docker starts `docker exec` outside the namespace then, so running a snap needs `docker exec <c> aa-exec -n <namespace> -p unconfined -- /snap/bin/<app>` (tried with docker 29.1).
-- `--privileged` is also the simple way to give a snap more than the flags in the first table. the `docker` snap needs `NET_ADMIN` for its nat rules, syscalls which `seccomp.json` doesn't allow, and a volume for its data, since overlay can't be mounted on the container's overlay:
+`--privileged` is also the simple way to give a snap more than the flags in the first table. the `docker` snap needs `NET_ADMIN` for its nat rules, syscalls which `seccomp.json` doesn't allow, a writable `/proc/sys`, and a volume for its data, since overlay can't be mounted on the container's overlay:
 
 ```
 docker run -d --privileged -v /var/snap/docker/common/var-lib-docker ghcr.io/rockcrafters/snap-rock/snap:2.78-26.04
+```
+
+on a host with apparmor and snapd that is not enough, and snaps install but don't run. an apparmor namespace next to `--privileged` only helps what the container starts itself, e.g. snap services, since docker starts `docker exec` outside the namespace then. without `--privileged` docker keeps `docker exec` in the namespace, so give the container nearly as much flag by flag. snaps are strict then (tried with docker 29.1):
+
+```
+docker run -d --cap-add ALL --device /dev/fuse \
+  --security-opt seccomp=unconfined --security-opt systempaths=unconfined \
+  --security-opt apparmor=:<namespace>:unconfined \
+  -v /var/snap/docker/common/var-lib-docker ghcr.io/rockcrafters/snap-rock/snap:2.78-26.04
 ```
 
 podman takes the same flags, with some limits (tried with rootful podman 5.7):
