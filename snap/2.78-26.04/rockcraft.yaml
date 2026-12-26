@@ -29,7 +29,7 @@ services:
     summary: systemd in system mode
     command: /usr/lib/systemd/systemd
     environment:
-      LD_PRELOAD: /usr/lib/systemd/pebble-shim.so
+      LD_PRELOAD: /usr/lib/systemd/pid2-shim.so
     startup: enabled
     on-success: shutdown
     on-failure: shutdown
@@ -40,7 +40,7 @@ services:
     summary: the journal, for pebble logs
     command: journalctl --follow --lines=all --no-hostname
     environment:
-      LD_PRELOAD: /usr/lib/systemd/pebble-shim.so
+      LD_PRELOAD: /usr/lib/systemd/pid2-shim.so
     startup: enabled
 
 checks:
@@ -71,12 +71,12 @@ parts:
       - -etc/environment
 
   # lets systemd run as a child of pebble
-  pebble-shim:
+  pid2-shim:
     plugin: make
     source: https://github.com/rockcrafters/systemd-rock.git
     source-type: git
-    source-tag: r2
-    source-subdir: systemd/259-26.04/files/pebble-shim
+    source-tag: r3
+    source-subdir: systemd/259-26.04/files/pid2-shim
     build-packages:
       - gcc
       - libc6-dev
