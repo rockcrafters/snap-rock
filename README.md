@@ -66,21 +66,11 @@ kubernetes should take the same capabilities and devices (untested). it needs a 
 
 ## how it works
 
-pebble has to be pid 1 of the container, and systemd refuses to run in system mode unless it is pid 1. so pebble preloads [`pebble-shim.c`](https://github.com/rockcrafters/systemd-rock/blob/main/systemd/259-26.04/files/pebble-shim/pebble-shim.c) into systemd, which tells systemd that it is. apart from that systemd is a normal child of pebble. the shim, the services and the check are from [systemd-rock](https://github.com/rockcrafters/systemd-rock):
+this rock is [systemd-rock](https://github.com/rockcrafters/systemd-rock) plus snapd. pebble is pid 1 and runs systemd as its child. [systemd-rock's readme](https://github.com/rockcrafters/systemd-rock#how-it-works) explains how, and what that means for stopping the container, its exit code and the logs.
 
-```
-pebble (pid 1)
-  service systemd  -> systemd 259 -> journald, dbus, snapd, snap mounts, services of snaps
-  service journal  -> journalctl --follow
-  check systemd    -> systemctl is-active default.target
-```
+here systemd also starts snapd, the mounts of snaps and their services, as on a host. the check passes once snapd is seeded, since `snapd.seeded.service` is part of the boot.
 
-- the check passes once snapd is seeded, since `snapd.seeded.service` is part of the boot.
-- stopping the container stops the services of snaps cleanly. they get up to 30s, but only if docker waits as long, hence the `-t 30`.
-- the container exits when systemd does, with 10 or 1 if systemd failed. a systemd which hangs only fails the check.
-- `docker exec <c> pebble logs journal` has the journal. `docker logs` only has pebble's own lines, unless the container is started with `--verbose` after the image name.
-
-what snapd needs on top of that is in [`files/snap`](snap/2.78-26.04/files/snap):
+what snapd needs on top of systemd-rock is in [`files/snap`](snap/2.78-26.04/files/snap):
 
 - `snap-rock.service` runs [`setup`](snap/2.78-26.04/files/snap/usr/lib/snap-rock/setup) before anything of snapd starts, and nothing does if `setup` fails. `setup` hides apparmor from snapd unless snaps can be strict, creates the loop device nodes, and gives `snap-confine` its file capabilities, which rockcraft drops.
 - `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the store's snapd, which gets installed but isn't used.
@@ -98,8 +88,7 @@ what snapd needs on top of that is in [`files/snap`](snap/2.78-26.04/files/snap)
 - **the container exits right away** systemd has nowhere to print early errors without a tty, so run the container with `-t -e SYSTEMD_LOG_TARGET=console`. a missing flag from the first table is the usual reason, or docker's own apparmor profile, which doesn't allow mounting.
 - **the container never gets ready, and `snap wait` hangs** see what `docker exec <c> journalctl -u snap-rock` says. most likely the container lacks something for the loop devices.
 - **snaps install but don't run** see what `docker exec <c> journalctl -u snap-rock` says about apparmor, and check the flags for running snaps.
-- **_"Too many open files"_ in there** each container takes about 8 inotify instances, and ubuntu allows 128 per user. raise `fs.inotify.max_user_instances` on the host.
-- **_"Supervising process ... which is not our child"_ in the journal** harmless. systemd compares the parent pid with the 1 it was told it has.
+- **anything about systemd itself** see [systemd-rock's troubleshooting](https://github.com/rockcrafters/systemd-rock#troubleshooting), e.g. for _"Too many open files"_ or _"Supervising process ... which is not our child"_.
 
 ## developing
 
