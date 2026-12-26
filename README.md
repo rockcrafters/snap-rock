@@ -81,12 +81,6 @@ what snapd needs on top of systemd-rock is in [`files/snap`](snap/2.78-26.04/fil
 - `SNAP_REEXEC=0` is set for everything in the container, so that nothing switches to the store's snapd, which gets installed but isn't used.
 - `mount.fuse.snapfuse` adds `nosuid` to snap mounts. without `nosuid`, nothing on a snap mount can be executed on some kernels, e.g. docker desktop's.
 
-## what is missing
-
-- a way to set the hostname. `hostnamectl` and `snap set system system.hostname=<name>` can't, since the runtime mounts `/etc/hostname` into the container.
-- `strace` and `gdbserver`, for the `snap run` options of those names.
-- udev and kmod. the container has the devices which the runtime gives it.
-
 ## troubleshooting
 
 - **the container exits right away** systemd has nowhere to print early errors without a tty, so run the container with `-t -e SYSTEMD_LOG_TARGET=console`. a missing flag from the first table is the usual reason, or docker's own apparmor profile, which doesn't allow mounting.
