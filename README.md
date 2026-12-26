@@ -32,7 +32,7 @@ or | `--device /dev/loop-control --device-cgroup-rule 'b 7:* rmw'`
 running snaps | `--cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add SYS_RESOURCE --security-opt seccomp=seccomp.json`
 
 - without `/dev/fuse` the rock creates nodes for `/dev/loop0` to `63`, and snaps are mounted by the kernel. loop devices are shared with the host and its other containers.
-- [`seccomp.json`](seccomp.json) in this repo is docker's default profile with `pivot_root` allowed, which snaps need to run. `seccomp=unconfined` works too, but allows everything.
+- [`seccomp.json`](seccomp.json) is docker's default profile with `pivot_root` allowed, which snaps need to run. `seccomp=unconfined` works too, but allows everything.
 
 apparmor decides how confined the snaps are:
 
@@ -79,8 +79,7 @@ what snapd needs on top of systemd-rock is in [`files/snap`](snap/2.78-26.04/fil
 
 ## what is missing
 
-- `hostnamectl`, so `snap get system` fails without a key. with a key it works, apart from `system.hostname`.
-- `ssh-keygen`, so `snap changes` shows a failed _"Initialize device"_ change. the store works without `ssh-keygen`.
+- a way to set the hostname. `hostnamectl` and `snap set system system.hostname=<name>` can't, since the runtime mounts `/etc/hostname` into the container.
 - `strace` and `gdbserver`, for the `snap run` options of those names.
 - udev and kmod. the container has the devices which the runtime gives it.
 
