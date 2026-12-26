@@ -2,6 +2,7 @@
 
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/)
 [![rocks](https://img.shields.io/badge/%F0%9F%AA%A8-rocks-E95420)](https://documentation.ubuntu.com/rockcraft/)
+[![ghcr](https://img.shields.io/badge/ghcr-snap-blue?logo=docker)](https://github.com/rockcrafters/snap-rock/pkgs/container/snap-rock%2Fsnap)
 
 bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid 1, a real systemd (259) under it and the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel slices. it is for test hosts and ci which need to `snap install` things, not a general application base.
 
@@ -108,4 +109,4 @@ the rock has the parts of systemd-rock, plus `local-slices` and `snap`:
 
 ## license
 
-the code in this repo is [Apache-2.0](LICENSE). what is in the image keeps its own licence. systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), and snapd and pebble are GPL-3.0. per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image. rockcraft's `license` key takes a single spdx id, so it is left unset.
+the code in this repo is [Apache-2.0](LICENSE). what is in the image keeps its own licence. systemd is LGPL-2.1-or-later (with GPL-2.0-or-later parts), and snapd and pebble are GPL-3.0. per-package copyright files are under `/usr/share/doc/<pkg>/copyright` in the image.
