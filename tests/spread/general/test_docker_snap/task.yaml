@@ -1,0 +1,2 @@
+summary: the docker snap runs in the rock, and runs the rock
+execute: bash -exu test_docker_snap.sh
