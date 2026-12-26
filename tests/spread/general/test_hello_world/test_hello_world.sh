@@ -13,6 +13,15 @@ assert_no_failed_units "$name"
 
 docker exec "$name" snap install hello-world
 
+# snapd registers the device with the first snap, with a key from ssh-keygen.
+# only the key is checked, since the serial comes from the store with retries
+for ((i = 0; i < 60; i++)); do
+    key_task=$(docker exec "$name" snap tasks --last=become-operational 2> /dev/null \
+        | grep -E '^(Done|Error) .*Generate device key') && break
+    sleep 1
+done
+[[ "$key_task" == Done* ]]
+
 # without nosuid nothing on the mount can be executed on some kernels. it works
 # on most, hence the check for the option
 docker exec "$name" mount | grep '/snap/hello-world/' | grep 'fuse.snapfuse' | grep -q 'nosuid'

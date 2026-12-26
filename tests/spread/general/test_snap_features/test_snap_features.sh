@@ -8,6 +8,11 @@ name=$(launch_rock features "${BOOT_FLAGS[@]}" "${RUN_FLAGS[@]}" "${FUSE_FLAGS[@
 trap 'dump_and_remove "$name"' EXIT
 wait_ready "$name"
 
+# snapd reads system.hostname with hostnamectl, also for a get of everything
+docker exec "$name" snap get -d system > /dev/null
+hostname=$(docker exec "$name" snap get system system.hostname)
+[ "$hostname" = "$(docker exec "$name" cat /etc/hostname)" ]
+
 docker cp demo "$name:/root/demo"
 docker cp classic "$name:/root/classic"
 
