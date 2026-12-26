@@ -48,7 +48,7 @@ apparmor | `--security-opt apparmor=:<namespace>:unconfined --cap-add MAC_ADMIN`
 
 in devmode the container is all there is between a snap and the host, and a container with `SYS_ADMIN` and no apparmor is as good as root on the host. only run snaps in the container which you would run on the host.
 
-that is a lot of flags. `--privileged` replaces all of them, with every capability and device of the host, and no seccomp or apparmor profile. it is the least safe option, since nothing is left between a snap and the host.
+[that's a lot of flags!](https://www.royalroad.com/fiction/76463/mage-tank/chapter/1394273/2-stats#:~:text=That’s%20a%20Lot%20of%20Stats%21). `--privileged` replaces all of them, with every capability and device of the host, and no seccomp or apparmor profile. it is the least safe option, since nothing is left between a snap and the host.
 
 - on a host with apparmor and snapd, snaps still install but don't run. an apparmor namespace next to `--privileged` only helps processes which the container starts itself, e.g. snap services. docker starts `docker exec` outside the namespace then, so running a snap needs `docker exec <c> aa-exec -n <namespace> -p unconfined -- /snap/bin/<app>` (tried with docker 29.1).
 - `--privileged` is also the simple way to give a snap more than the flags in the first table. the `docker` snap needs `NET_ADMIN` for its nat rules, syscalls which `seccomp.json` doesn't allow, and a volume for its data, since overlay can't be mounted on the container's overlay:
@@ -105,10 +105,6 @@ the rock has the parts of systemd-rock, plus `local-slices` and `snap`:
 
 - `systemd`, the services and the check are copied from systemd-rock. `pebble-shim` is built from the systemd-rock repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
 - chisel writes a manifest for each part with slices, but an image has only one, so [`merge-manifests.jq`](snap/2.78-26.04/merge-manifests.jq) merges them. the build fails if the manifests disagree on a package or a file.
-
-`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) defines them, and [local-slices](https://github.com/rockcrafters/local-slices) overlays them on chisel-releases for the build. a patch in `slices/` also adds slices for `groupadd` and `groupdel`, which upstream only has in `passwd_bins`. the build fails once chisel-releases has any of these, so that we know to drop ours.
-
-the tests are [spread](https://github.com/canonical/spread) tasks. they run in a privileged [spread-bread](https://github.com/lczyk/spread-bread) container with the docker socket of the host, so every rock they start is a container on the host. they install snaps from the store.
 
 ## license
 
