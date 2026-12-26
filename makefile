@@ -50,12 +50,12 @@ AA_FLAGS = $$(if [ -d $(AA_NS_DIR) ]; then \
 .PHONY: build
 build: $(ROCK)  ## Pack the rock for the native arch
 
-# rockcraft does not see edits under files/ and slices/, so the snap part is
-# cleaned, and the systemd one since both have to come from the same archive
+# rockcraft does not see edits under files/ and slices/, so the parts which use
+# them are cleaned, and the systemd one since it has to come from the same archive
 $(ROCK): $(SRCS) makefile
 	@[ "$$(uname -s)" = Linux ] || { \
 		echo "packing needs linux: rockcraft is linux-only" >&2 ; exit 1 ; }
-	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) systemd snap && rockcraft pack $(ROCKCRAFT_ARGS)
+	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) systemd local-slices snap && rockcraft pack $(ROCKCRAFT_ARGS)
 
 .PHONY: size
 size:  ## Show the size of the packed rock

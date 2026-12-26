@@ -104,12 +104,12 @@ make test               # needs docker, spread and ssh-keyscan, using the rock f
 make seccomp            # refresh seccomp.json from docker's default profile
 ```
 
-the rock has the parts of systemd-rock, plus one for `snap`:
+the rock has the parts of systemd-rock, plus `local-slices` and `snap`:
 
 - `systemd`, the services and the check are copies of the ones there. `pebble-shim` is built from its repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
 - chisel writes a manifest for each part with slices, and an image has one, so [`merge-manifests.jq`](snap/2.78-26.04/merge-manifests.jq) merges them. the build fails if they don't agree on a package or a file.
 
-`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and the build copies them over its checkout before cutting. it also patches in slices for `groupadd` and `groupdel`, which upstream only has in `passwd_bins`. it fails once chisel-releases has any of these, so that we know to drop ours.
+`snapd`, `fuse3` and `libfuse3-4` have no slices in chisel-releases yet, so [`slices/`](snap/2.78-26.04/slices) has them, and [local-slices](https://github.com/rockcrafters/local-slices) puts them on top of chisel-releases for the build. a patch there also adds slices for `groupadd` and `groupdel`, which upstream only has in `passwd_bins`. the build fails once chisel-releases has any of these, so that we know to drop ours.
 
 the tests are [spread](https://github.com/canonical/spread) tasks. they run in a privileged [spread-bread](https://github.com/lczyk/spread-bread) container with the docker socket of the host, so every rock they start is a container on the host. they install snaps from the store.
 

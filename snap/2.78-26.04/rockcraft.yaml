@@ -81,32 +81,22 @@ parts:
       - gcc
       - libc6-dev
 
-  # snapd, and what it needs from a container. stage-slices can't cut the ones in
-  # slices/, which are not in chisel-releases yet
-  snap:
-    after: [systemd]
-    plugin: nil
-    source: https://github.com/canonical/chisel-releases.git
+  # chisel-releases plus the definitions in slices/, which it doesn't have yet
+  local-slices:
+    plugin: make
+    source: https://github.com/rockcrafters/local-slices.git
     source-type: git
-    source-branch: ubuntu-26.04
-    source-depth: 1
+    source-tag: v0
+    prime: [-local-slices]
+
+  # snapd, and what it needs from a container. stage-slices can't cut local slices
+  snap:
+    after: [systemd, local-slices]
+    plugin: nil
     build-packages:
       - jq
-      - patch
       - zstd
     override-build: |
-      for definition in "${CRAFT_PROJECT_DIR}"/slices/*.yaml; do
-        name="$(basename "${definition}")"
-        if [ -e "slices/${name}" ]; then
-          echo "chisel-releases has slices/${name} now, drop the vendored copy" >&2
-          exit 1
-        fi
-        cp "${definition}" slices/
-      done
-      # slices for groupadd and groupdel, without the rest of passwd. it doesn't
-      # apply any more once chisel-releases has them
-      patch -p1 --forward < "${CRAFT_PROJECT_DIR}/slices/passwd.patch"
-
       slices=(
         # for the manifest
         base-files_chisel
@@ -124,14 +114,10 @@ parts:
         grep_bins
         libcap2-bin_bins
       )
-      chisel cut --release ./ --arch "${CRAFT_ARCH_BUILD_FOR}" \
+      "${CRAFT_STAGE}"/local-slices/bin/chisel cut \
+        --arch "${CRAFT_ARCH_BUILD_FOR}" \
         --root "${CRAFT_PART_INSTALL}" "${slices[@]}"
       cd "${CRAFT_PART_INSTALL}"
-      # rockcraft makes the links of the systemd part relative, and these are not,
-      # so they would clash
-      find . -type l | while read -r link; do
-        [ ! -L "${CRAFT_STAGE}/${link}" ] || rm "${link:?}"
-      done
 
       cp -r --no-preserve=ownership "${CRAFT_PROJECT_DIR}/files/snap/." .
 
