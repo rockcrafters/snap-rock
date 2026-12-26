@@ -1,0 +1,18 @@
+--- a/slices/systemd.yaml
++++ b/slices/systemd.yaml
+@@ -332,8 +332,15 @@ slices:
+     essential:
+       libc6_libs:
+       libsystemd-shared_libs:
++      systemd_hostname-core:
+       systemd_polkit:
+       systemd_system-services:
++
++  hostname-core:
++    hint: Hostname daemon and hostnamectl
++    essential:
++      libc6_libs:
++      libsystemd-shared_libs:
+     contents:
+       /usr/bin/hostnamectl:
+       /usr/lib/systemd/system/dbus-org.freedesktop.hostname1.service:

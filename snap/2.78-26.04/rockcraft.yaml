@@ -104,11 +104,15 @@ parts:
         snapd_fuse
         # snapd asks it whether to use fuse, and whether there is udev
         systemd_detect-virt
+        # and hostnamectl for system.hostname, which a snap get system of all keys reads
+        systemd_hostname-core
         # snapd also runs cp, sync and mount, and runuser for snapshots of what a
         # user has in ~/snap
         coreutils_bins
         mount_bins
         util-linux_su-support
+        # and ssh-keygen, for the key it registers the device with
+        openssh-client_ssh-keygen
         # for files/snap/usr/lib/snap-rock/setup
         dash_bins
         grep_bins

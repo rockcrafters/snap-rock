@@ -1,0 +1,34 @@
+--- a/slices/openssh-client.yaml
++++ b/slices/openssh-client.yaml
+@@ -17,6 +17,7 @@ slices:
+       libgssapi-krb5-2_libs:
+       libselinux1_libs:
+       libssl3t64_libs:
++      openssh-client_ssh-keygen:
+       passwd_config:
+       zlib1g_libs:
+     contents:
+@@ -25,7 +26,6 @@ slices:
+       /usr/bin/ssh:
+       /usr/bin/ssh-add:
+       /usr/bin/ssh-agent:
+-      /usr/bin/ssh-keygen:
+       /usr/bin/ssh-keyscan:
+       /usr/lib/openssh/ssh-keysign:
+       /usr/lib/openssh/ssh-pkcs11-helper:
+@@ -73,6 +73,15 @@ slices:
+     contents:
+       /usr/bin/ssh-copy-id:
+
++  ssh-keygen:
++    essential:
++      base-passwd_data:
++      libc6_libs:
++      libselinux1_libs:
++      libssl3t64_libs:
++    contents:
++      /usr/bin/ssh-keygen:
++
+   services:
+     contents:
+       /usr/lib/systemd/user/graphical-session-pre.target.wants/ssh-agent.service:
