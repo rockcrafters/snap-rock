@@ -4,6 +4,9 @@
 [![rocks](https://img.shields.io/badge/%F0%9F%AA%A8-rocks-E95420)](https://documentation.ubuntu.com/rockcraft/)
 [![ghcr](https://img.shields.io/badge/ghcr-snap-blue?logo=docker)](https://github.com/rockcrafters/snap-rock/pkgs/container/snap-rock%2Fsnap)
 
+> [!WARNING]
+> this is a highly experimental project. its written as a tech-demo, for fun and as an extremely speculative journey into what's possible. please do not use it in anything you'd consider 'prod'. 🙏
+
 bare-base [rock](https://documentation.ubuntu.com/rockcraft/) with pebble as pid 1, a real systemd (259) under it and the stock ubuntu snapd (2.78) on top of that, all from ubuntu 26.04 chisel slices. it is for test hosts and ci which need to `snap install` things, not a general application base.
 
 ```
