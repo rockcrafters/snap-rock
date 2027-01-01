@@ -115,9 +115,7 @@ parts:
         grep_bins
         libcap2-bin_bins
       )
-      "${CRAFT_STAGE}"/local-slices/bin/chisel cut \
-        --arch "${CRAFT_ARCH_BUILD_FOR}" \
-        --root "${CRAFT_PART_INSTALL}" "${slices[@]}"
+      "${CRAFT_STAGE}"/local-slices/bin/chisel cut "${slices[@]}"
       cd "${CRAFT_PART_INSTALL}"
 
       cp -r --no-preserve=ownership "${CRAFT_PROJECT_DIR}/files/snap/." .
