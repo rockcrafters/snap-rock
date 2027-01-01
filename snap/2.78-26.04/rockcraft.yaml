@@ -93,9 +93,6 @@ parts:
   snap:
     after: [systemd, local-slices]
     plugin: nil
-    build-packages:
-      - jq
-      - zstd
     override-build: |
       slices=(
         # for the manifest
@@ -130,21 +127,15 @@ parts:
 
       systemctl --root=. enable snapd.socket snapd.service \
         snapd.seeded.service snapd.apparmor.service
-    # chisel writes a manifest for each of its cuts, and an image has one
+    # chisel writes a manifest for each of its cuts, and they clash in stage.
+    # deb-security-manifest merges them into the one of the image
     stage:
       - -var/lib/chisel/manifest.wall
-    override-stage: |
-      craftctl default
-      set -o pipefail
-      wall=var/lib/chisel/manifest.wall
-      zstd -dcq "${CRAFT_STAGE}/${wall}" "${CRAFT_PART_INSTALL}/${wall}" \
-        | jq -rs -f "${CRAFT_PROJECT_DIR}/merge-manifests.jq" \
-        | zstd -q -o "${CRAFT_STAGE}/${wall}.new"
-      mv "${CRAFT_STAGE}/${wall}.new" "${CRAFT_STAGE}/${wall}"
 
   deb-security-manifest:
     plugin: make
     source: https://github.com/canonical/rocks-security-manifest
     source-type: git
-    source-tag: v0
+    # a commit on the devel branch, which has no tag yet
+    source-commit: ee2aea105b3f56f986dad627c25c935871542a0f
     override-prime: gen_manifest

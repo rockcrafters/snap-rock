@@ -30,7 +30,7 @@ SPREAD_FILTER ?= docker:ubuntu-26.04-$(NATIVE_ARCH)
 ROCK_DIR := snap/$(VERSION)
 ROCK := $(ROCK_DIR)/snap_$(VERSION)_$(NATIVE_ARCH).rock
 SRCS := $(shell find $(ROCK_DIR)/files $(ROCK_DIR)/slices -type f) \
-        $(ROCK_DIR)/merge-manifests.jq $(ROCK_DIR)/rockcraft.yaml
+        $(ROCK_DIR)/rockcraft.yaml
 
 # the container flags, see the readme
 BOOT_FLAGS := --cap-add SYS_ADMIN
@@ -51,11 +51,13 @@ AA_FLAGS = $$(if [ -d $(AA_NS_DIR) ]; then \
 build: $(ROCK)  ## Pack the rock for the native arch
 
 # rockcraft does not see edits under files/ and slices/, so the parts which use
-# them are cleaned, and the systemd one since it has to come from the same archive
+# them are cleaned, and the systemd one since it has to come from the same archive.
+# the manifest one too, since rockcraft does not run it again when the others change
 $(ROCK): $(SRCS) makefile
 	@[ "$$(uname -s)" = Linux ] || { \
 		echo "packing needs linux: rockcraft is linux-only" >&2 ; exit 1 ; }
-	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) systemd local-slices snap && rockcraft pack $(ROCKCRAFT_ARGS)
+	cd $(@D) && rockcraft clean $(ROCKCRAFT_ARGS) systemd local-slices snap deb-security-manifest \
+		&& rockcraft pack $(ROCKCRAFT_ARGS)
 
 .PHONY: size
 size:  ## Show the size of the packed rock

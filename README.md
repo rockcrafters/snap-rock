@@ -113,7 +113,7 @@ make seccomp            # refresh seccomp.json from docker's default profile
 the rock has the parts of systemd-rock, plus `local-slices` and `snap`:
 
 - `systemd`, the services and the check are copied from systemd-rock. `pid2-shim` is built from the systemd-rock repo, at the tag in [`rockcraft.yaml`](snap/2.78-26.04/rockcraft.yaml).
-- chisel writes a manifest for each part with slices, but an image has only one, so [`merge-manifests.jq`](snap/2.78-26.04/merge-manifests.jq) merges them. the build fails if the manifests disagree on a package or a file.
+- chisel writes a manifest for each part with slices, but an image has only one, so the `deb-security-manifest` part merges them. the build fails if the manifests disagree on a package or a file.
 
 ## license
 
