@@ -1,0 +1,2 @@
+summary: the lxd snap runs in the rock, and runs a system container with a snap
+execute: bash -exu test_lxd_snap.sh
